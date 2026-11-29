@@ -1,0 +1,108 @@
+name: Build Dinduy Frame APK
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed to create a GitHub Release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      # A v* tag must equal versionName
+      - name: Check tag equals versionName
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
+          TAG="${GITHUB_REF_NAME#v}"
+          echo "versionName=$NAME tag=$TAG"
+          if [ "$NAME" != "$TAG" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match versionName \"$NAME\" in app/build.gradle.kts."
+            exit 1
+          fi
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest :core-model:test --no-daemon 2>&1 | tee test.log
+
+      - name: Keystore
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/dinduyframe.jks"
+            echo "KS_FILE=$RUNNER_TEMP/dinduyframe.jks" >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "::error::Secret KEYSTORE_B64 is missing. Releases must be signed with the fixed keystore."
+            exit 1
+          fi
+
+      - name: Build debug and release APKs
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
+          KS_ALIAS: ${{ secrets.KS_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          set -o pipefail
+          gradle assembleDebug assembleRelease --no-daemon 2>&1 | tee build.log
+
+      - name: Show compile errors only
+        if: failure()
+        run: |
+          cat test.log build.log 2>/dev/null | grep -E '^e: |FAILED|AssertionError' | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' || true
+
+      - name: Rename APKs
+        run: |
+          DBG=$(ls app/build/outputs/apk/debug/*.apk | head -n1)
+          REL=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then TAG="${GITHUB_REF_NAME}"; else TAG="${GITHUB_SHA::7}"; fi
+          cp "$DBG" "DinduyFrame-${TAG}-debug.apk"
+          cp "$REL" "DinduyFrame-${TAG}.apk"
+          echo "APK_DEBUG=DinduyFrame-${TAG}-debug.apk" >> "$GITHUB_ENV"
+          echo "APK_RELEASE=DinduyFrame-${TAG}.apk" >> "$GITHUB_ENV"
+
+      - name: Upload APKs (regular build)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: DinduyFrame-apk
+          path: |
+            ${{ env.APK_DEBUG }}
+            ${{ env.APK_RELEASE }}
+
+      - name: Create / complete GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$APK_RELEASE" --clobber
+          else
+            PREV=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+            if [ -n "$PREV" ]; then RANGE="$PREV..$GITHUB_REF_NAME"; else RANGE="$GITHUB_REF_NAME"; fi
+            git log "$RANGE" --no-merges --pretty=format:'- %s' | head -n 15 > notes.md
+            [ -s notes.md ] || echo "- Bug fixes and improvements" > notes.md
+            gh release create "$GITHUB_REF_NAME" "$APK_RELEASE" \
+              --title "Dinduy Frame $GITHUB_REF_NAME" \
+              --notes-file notes.md \
+              --verify-tag
+          fi
