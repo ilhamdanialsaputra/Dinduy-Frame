@@ -39,6 +39,12 @@ jobs:
           # Components.kt: import untuk semantics role
           grep -q '^import androidx.compose.ui.semantics.role$' $UI/Components.kt || sed -i 's/^import androidx.compose.ui.semantics.contentDescription$/&\nimport androidx.compose.ui.semantics.role/' $UI/Components.kt
 
+      - name: Patch Kotlin errors in feature-timeline
+        run: |
+          F=feature-timeline/src/main/kotlin/app/dinduy/frame/timeline/TimelineView.kt
+          # TimelineView.kt: import untuk .dp
+          grep -q '^import androidx.compose.ui.unit.dp$' $F || sed -i 's/^import androidx.compose.ui.unit.IntSize$/&\nimport androidx.compose.ui.unit.dp/' $F
+
       # A v* tag must equal versionName
       - name: Check tag equals versionName
         if: startsWith(github.ref, 'refs/tags/v')
