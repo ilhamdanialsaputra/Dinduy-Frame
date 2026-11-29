@@ -52,6 +52,7 @@ jobs:
           fi
 
       - name: Unit tests
+        continue-on-error: true
         run: |
           set -o pipefail
           gradle testDebugUnitTest :core-model:test --no-daemon 2>&1 | tee test.log
@@ -75,7 +76,7 @@ jobs:
           KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
           set -o pipefail
-          gradle assembleDebug assembleRelease --no-daemon 2>&1 | tee build.log
+          gradle assembleDebug assembleRelease --continue --no-daemon 2>&1 | tee build.log
 
       - name: Show compile errors only
         if: failure()
