@@ -47,6 +47,17 @@ jobs:
           # TimelineView.kt: tipe hasil withTimeoutOrNull terbaca Any, cast ke String
           sed -i 's/phase = waited ?: "long"/phase = (waited as? String) ?: "long"/' $F
 
+      - name: Patch Kotlin errors in feature-editor
+        run: |
+          E=feature-editor/src/main/kotlin/app/dinduy/frame/editor
+          # EditorViewModel.kt: properti `app` menutupi package `app`, pakai _root_
+          sed -i -E '/^import /!{/^package /!s/([^.A-Za-z_])app\.dinduy\.frame/\1_root_.app.dinduy.frame/g}' $E/EditorViewModel.kt
+          # EditorScreen.kt: AnimatedVisibility di Box dalam Column, pakai receiver eksplisit
+          sed -i 's/^                AnimatedVisibility(\($\|s != null,\)/                this@Column.AnimatedVisibility(\1/' $E/EditorScreen.kt
+          # ExportAndColor.kt: detectDragGestures butuh import, bukan nama lengkap
+          sed -i 's/androidx\.compose\.foundation\.gestures\.detectDragGestures(/detectDragGestures(/' $E/ExportAndColor.kt
+          grep -q '^import androidx.compose.foundation.gestures.detectDragGestures$' $E/ExportAndColor.kt || sed -i '/^package /a import androidx.compose.foundation.gestures.detectDragGestures' $E/ExportAndColor.kt
+
       # A v* tag must equal versionName
       - name: Check tag equals versionName
         if: startsWith(github.ref, 'refs/tags/v')
