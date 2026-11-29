@@ -54,6 +54,8 @@ jobs:
           sed -i -E '/^import /!{/^package /!{s/val app: Application/val appCtx: Application/; s/([^.A-Za-z_0-9])app([,)])/\1appCtx\2/g; s/([^.A-Za-z_0-9])app\.getString/\1appCtx.getString/g}}' $E/EditorViewModel.kt
           # EditorScreen.kt: AnimatedVisibility di Box dalam Column, pakai receiver eksplisit
           sed -i 's/^                AnimatedVisibility(\($\|s != null,\)/                this@Column.AnimatedVisibility(\1/' $E/EditorScreen.kt
+          # PreviewCanvas.kt: import untuk .dp
+          grep -q '^import androidx.compose.ui.unit.dp$' $E/PreviewCanvas.kt || sed -i 's/^import androidx.compose.ui.unit.IntSize$/&\nimport androidx.compose.ui.unit.dp/' $E/PreviewCanvas.kt
           # ExportAndColor.kt: detectDragGestures butuh import, bukan nama lengkap
           sed -i 's/androidx\.compose\.foundation\.gestures\.detectDragGestures(/detectDragGestures(/' $E/ExportAndColor.kt
           grep -q '^import androidx.compose.foundation.gestures.detectDragGestures$' $E/ExportAndColor.kt || sed -i '/^package /a import androidx.compose.foundation.gestures.detectDragGestures' $E/ExportAndColor.kt
