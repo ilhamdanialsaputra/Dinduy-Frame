@@ -44,6 +44,8 @@ jobs:
           F=feature-timeline/src/main/kotlin/app/dinduy/frame/timeline/TimelineView.kt
           # TimelineView.kt: import untuk .dp
           grep -q '^import androidx.compose.ui.unit.dp$' $F || sed -i 's/^import androidx.compose.ui.unit.IntSize$/&\nimport androidx.compose.ui.unit.dp/' $F
+          # TimelineView.kt: tipe hasil withTimeoutOrNull terbaca Any, cast ke String
+          sed -i 's/phase = waited ?: "long"/phase = (waited as? String) ?: "long"/' $F
 
       # A v* tag must equal versionName
       - name: Check tag equals versionName
