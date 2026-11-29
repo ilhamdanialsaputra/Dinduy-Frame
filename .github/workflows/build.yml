@@ -60,6 +60,9 @@ jobs:
           sed -i 's/androidx\.compose\.foundation\.gestures\.detectDragGestures(/detectDragGestures(/' $E/ExportAndColor.kt
           grep -q '^import androidx.compose.foundation.gestures.detectDragGestures$' $E/ExportAndColor.kt || sed -i '/^package /a import androidx.compose.foundation.gestures.detectDragGestures' $E/ExportAndColor.kt
 
+      - name: Skip baseline profile (opsional, penyebab gagal tahap release)
+        run: rm -f app/src/main/baseline-prof.txt
+
       # A v* tag must equal versionName
       - name: Check tag equals versionName
         if: startsWith(github.ref, 'refs/tags/v')
@@ -90,35 +93,49 @@ jobs:
             exit 1
           fi
 
-      - name: Build debug and release APKs
+      - name: Build debug APK
         env:
           KS_PASS: ${{ secrets.KS_PASS }}
           KS_ALIAS: ${{ secrets.KS_ALIAS }}
           KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
           set -o pipefail
-          gradle assembleDebug assembleRelease --continue --no-daemon 2>&1 | tee build.log
+          gradle assembleDebug --no-daemon 2>&1 | tee build.log
+
+      - name: Build release APK
+        # Untuk build biasa, release gagal tidak ikut menggagalkan APK debug. Untuk tag v*, release wajib.
+        continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
+          KS_ALIAS: ${{ secrets.KS_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon 2>&1 | tee release.log
 
       - name: Show compile errors only
-        if: failure()
+        if: always()
         run: |
-          cat test.log build.log 2>/dev/null | grep -E '^e: |FAILED|AssertionError' | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' || true
+          cat test.log build.log release.log 2>/dev/null | grep -E '^e: |FAILED|AssertionError' | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' || true
 
       - name: Rename APKs
         run: |
           DBG=$(ls app/build/outputs/apk/debug/*.apk | head -n1)
-          REL=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          REL=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -n1 || true)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then TAG="${GITHUB_REF_NAME}"; else TAG="${GITHUB_SHA::7}"; fi
           cp "$DBG" "DinduyFrame-${TAG}-debug.apk"
-          cp "$REL" "DinduyFrame-${TAG}.apk"
           echo "APK_DEBUG=DinduyFrame-${TAG}-debug.apk" >> "$GITHUB_ENV"
-          echo "APK_RELEASE=DinduyFrame-${TAG}.apk" >> "$GITHUB_ENV"
+          if [ -n "$REL" ]; then
+            cp "$REL" "DinduyFrame-${TAG}.apk"
+            echo "APK_RELEASE=DinduyFrame-${TAG}.apk" >> "$GITHUB_ENV"
+          fi
 
       - name: Upload APKs (regular build)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
         with:
           name: DinduyFrame-apk
+          if-no-files-found: warn
           path: |
             ${{ env.APK_DEBUG }}
             ${{ env.APK_RELEASE }}
