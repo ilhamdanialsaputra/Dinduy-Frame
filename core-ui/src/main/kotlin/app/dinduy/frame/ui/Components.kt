@@ -461,18 +461,64 @@ fun NumberInputDialog(title: String, initial: String, onConfirm: (Float?) -> Uni
     )
 }
 
-/** Wavy progress line (Material 3 Expressive). The wave animates by itself. */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+/** Wavy progress line (Expressive): the wave flows while [active] and settles flat when idle. */
 @Composable
 fun WavyProgress(progress: Float, modifier: Modifier = Modifier, active: Boolean = true) {
-    androidx.compose.material3.LinearWavyProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = modifier.fillMaxWidth())
+    val cs = MaterialTheme.colorScheme
+    var phase by remember { mutableFloatStateOf(0f) }
+    val amplitude by animateFloatAsState(if (active) 1f else 0f, FrameMotion.spatialSlow(), label = "waveAmp")
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
+        var last = 0L
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { t ->
+                if (last != 0L) phase += (t - last) / 1_000_000_000f * 6f
+                last = t
+            }
+        }
+    }
+    Canvas(modifier.fillMaxWidth().height(20.dp)) {
+        val stroke = 5.dp.toPx()
+        val cy = size.height / 2f
+        val end = (progress.coerceIn(0f, 1f)) * size.width
+        val amp = 3.dp.toPx() * amplitude
+        val wave = 22.dp.toPx()
+        drawLine(cs.surfaceContainerHighest, Offset(end, cy), Offset(size.width, cy), stroke, StrokeCap.Round)
+        if (end > 0f) {
+            val p = Path()
+            var x = 0f
+            p.moveTo(0f, cy + amp * sin(phase))
+            while (x < end) {
+                x += 3f
+                val xx = x.coerceAtMost(end)
+                p.lineTo(xx, cy + amp * sin(phase + xx / wave * 6.2831855f))
+            }
+            drawPath(p, cs.primary, style = Stroke(stroke, cap = StrokeCap.Round))
+        }
+    }
 }
 
-/** Loading indicator (Material 3 Expressive): the official morphing polygon spinner. */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+/** Loading indicator: a shape that keeps morphing through the shape vocabulary while it spins. */
 @Composable
 fun LoadingBlob(modifier: Modifier = Modifier, size: Dp = 48.dp) {
-    androidx.compose.material3.LoadingIndicator(modifier.size(size))
+    val cs = MaterialTheme.colorScheme
+    val cycle = FrameShapes.LoadingCycle
+    var index by remember { mutableIntStateOf(0) }
+    var rotation by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { t ->
+                if (last != 0L) rotation = (rotation + (t - last) / 1_000_000_000f * 120f) % 360f
+                last = t
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) { kotlinx.coroutines.delay(650); index = (index + 1) % cycle.size }
+    }
+    val shape = animatedShapeTo(cycle[index])
+    Box(modifier.size(size).rotate(rotation).clip(shape).background(cs.primary))
 }
 
 /**
