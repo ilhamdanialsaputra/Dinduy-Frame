@@ -1,0 +1,406 @@
+package app.dinduy.frame.editor
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Loop
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Redo
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.NavigateBefore
+import androidx.compose.material.icons.rounded.NavigateNext
+import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.CallSplit
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.dinduy.frame.engine.PreviewEngine
+import app.dinduy.frame.engine.SettingsValues
+import app.dinduy.frame.model.Layer
+import app.dinduy.frame.model.LayerContent
+import app.dinduy.frame.model.Project
+import app.dinduy.frame.timeline.TimelineRows
+import app.dinduy.frame.timeline.TimelineState
+import app.dinduy.frame.timeline.TimelineView
+import app.dinduy.frame.timeline.formatTimecode
+import app.dinduy.frame.ui.ExpressiveIconButton
+import app.dinduy.frame.ui.ToolbarItem
+import app.dinduy.frame.ui.FrameMotion
+import app.dinduy.frame.ui.HapticKind
+import app.dinduy.frame.ui.LoadingBlob
+import app.dinduy.frame.ui.LocalLeftHanded
+import app.dinduy.frame.ui.MorphingTransportButton
+import app.dinduy.frame.ui.PillButton
+import app.dinduy.frame.ui.PillTone
+import app.dinduy.frame.ui.TransportMode
+import app.dinduy.frame.ui.rememberHaptics
+import app.dinduy.frame.ui.R as UiR
+
+/**
+ * The editor. Layout follows the thumb: preview on top, everything you touch in the lower half:
+ * transport, timeline, contextual toolbar, bottom panels, the Add button and the Thumb Dial.
+ */
+@Composable
+fun EditorScreen(vm: EditorViewModel, settings: SettingsValues, onExit: () -> Unit) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val engine by vm.preview.collectAsStateWithLifecycle()
+    val project by vm.project.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+
+    // Messages
+    val msg = ui.message
+    if (msg != null) {
+        val text = stringResource(msg.textRes, *msg.args.toTypedArray())
+        val action = msg.actionRes?.let { stringResource(it) }
+        LaunchedEffect(msg.id) {
+            val r = snackbar.showSnackbar(text, actionLabel = action, withDismissAction = action == null)
+            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) msg.action?.invoke()
+            vm.dismissMessage()
+        }
+    }
+
+    BackHandler(enabled = ui.phase == EditorPhase.READY) {
+        when {
+            ui.recordMotion.active -> vm.stopRecordMotion()
+            ui.dial.open -> vm.openDial(false)
+            ui.panel != Panel.NONE -> vm.closePanel()
+            ui.selection.isNotEmpty() -> vm.clearSelection()
+            else -> { vm.closeEditor(); onExit() }
+        }
+    }
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        when {
+            ui.phase == EditorPhase.LOADING || (ui.phase == EditorPhase.READY && engine == null) -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingBlob(size = 64.dp) }
+            }
+            ui.phase == EditorPhase.FAILED -> FailedScreen(vm, onExit)
+            else -> EditorContent(vm, ui, project, engine!!, settings, snackbar, onExit)
+        }
+    }
+}
+
+@Composable
+private fun FailedScreen(vm: EditorViewModel, onExit: () -> Unit) {
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(stringResource(UiR.string.error_project_load_title), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(UiR.string.error_project_load_body), Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
+        PillButton(stringResource(UiR.string.action_back), onExit, tone = PillTone.FILLED)
+        val report = vm.crashReportText()
+        if (report != null) {
+            PillButton(stringResource(UiR.string.action_report), {
+                val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
+                ctx.startActivity(Intent.createChooser(i, null))
+            }, Modifier.padding(top = 8.dp), tone = PillTone.TONAL)
+        }
+    }
+}
+
+@Composable
+private fun EditorContent(
+    vm: EditorViewModel, ui: EditorUiState, project: Project, engine: PreviewEngine, settings: SettingsValues,
+    snackbar: SnackbarHostState, onExit: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val haptics = rememberHaptics()
+    val left = LocalLeftHanded.current
+    val pvState = engine.state.collectAsState()
+    val frameState = engine.frame.collectAsState()
+    val isPlaying by remember(engine) { derivedStateOf { pvState.value.isPlaying } }
+    val audioPreparing by remember(engine) { derivedStateOf { pvState.value.audioPreparing } }
+    val loopOn by remember(engine) { derivedStateOf { pvState.value.loop } }
+    val timelineState = remember { TimelineState() }
+    val rows = remember(project, ui.expandedGroups, ui.expandedMotion) { TimelineRows.build(project, ui.expandedGroups, ui.expandedMotion) }
+    val selectedLayers = remember(project, ui.selection) { ui.selection.mapNotNull { project.findLayer(it) } }
+    val kind = remember(selectedLayers) { kindOf(selectedLayers) }
+    var showAddText by remember { mutableStateOf(false) }
+    var showRename by remember { mutableStateOf(false) }
+
+    // Pickers
+    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris -> vm.importMedia(uris) }
+    val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.importMedia(uris) }
+    val pickAnything = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.importMedia(uris) }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) vm.startVoiceOver() }
+
+    val actions = remember(vm) { vm.timelineActions }
+    val cs = MaterialTheme.colorScheme
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            TopBar(vm, project, onBack = { vm.closeEditor(); onExit() }, onRename = { showRename = true }, onExport = { vm.openPanel(Panel.EXPORT) })
+
+            // Preview stage
+            Box(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)
+                    .clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainerLowest),
+            ) {
+                PreviewCanvas(
+                    vm = vm, ui = ui, project = project, frame = frameState, preview = pvState, settings = settings,
+                    positionUs = { pvState.value.positionUs }, modifier = Modifier.fillMaxSize(),
+                    description = stringResource(UiR.string.cd_preview),
+                )
+                // Banners: only while something is happening.
+                if (ui.importing != null) ImportBanner(ui.importing, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
+                if (audioPreparing) AudioBadge(Modifier.align(Alignment.TopEnd).padding(12.dp))
+                if (ui.recordMotion.active) RecordBanner(onStop = vm::stopRecordMotion, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
+                if (ui.voiceRecording) VoiceBanner(ui.voiceLevel, onStop = vm::stopVoiceOver, onCancel = vm::cancelVoiceOver, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
+                // Only shown once you have zoomed or panned the canvas.
+                AnimatedVisibility(
+                    ui.canvasZoom != 1f, Modifier.align(Alignment.TopStart).padding(12.dp),
+                    enter = fadeIn(FrameMotion.effects()) + scaleIn(FrameMotion.spatial()), exit = fadeOut(FrameMotion.effects()) + scaleOut(FrameMotion.spatial()),
+                ) { PillButton(stringResource(UiR.string.action_fit_view), vm::resetCanvasView, icon = Icons.Rounded.OpenWith, tone = PillTone.TONAL) }
+                // Smart suggestion, one at a time.
+                val sug = ui.suggestion
+                AnimatedVisibility(
+                    sug != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                    enter = fadeIn(FrameMotion.effects()) + slideInVertically(FrameMotion.spatial()) { it }, exit = fadeOut(FrameMotion.effects()),
+                ) {
+                    if (sug != null) SuggestionChip(sug.kind, onApply = { haptics.perform(HapticKind.CONFIRM); vm.applySuggestion() }, onDismiss = vm::dismissSuggestion)
+                }
+            }
+
+            TransportBar(vm, pvState, project, isPlaying)
+
+            // Timeline
+            Surface(Modifier.fillMaxWidth().height(184.dp), color = cs.surfaceContainerLow, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+                TimelineView(
+                    project, rows, ui.selection, ui.keyframeSelection, ui.multiSelect, { pvState.value.positionUs }, timelineState,
+                    vm.timelineMedia, actions, followPlayhead = isPlaying, modifier = Modifier.fillMaxSize().padding(top = 8.dp),
+                    describe = stringResource(UiR.string.cd_timeline),
+                )
+            }
+
+            BottomToolbar(vm, ui, kind, selectedLayers, onText = { showAddText = true }, onAudio = { pickAudio.launch(arrayOf("audio/*")) })
+        }
+
+        // Bottom sheet
+        AnimatedVisibility(
+            ui.panel != Panel.NONE, Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(FrameMotion.spatial()) { it } + fadeIn(FrameMotion.effects()),
+            exit = slideOutVertically(FrameMotion.spatial()) { it } + fadeOut(FrameMotion.effects()),
+        ) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                PanelHost(
+                    vm, ui, project, settings, Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.62f).navigationBarsPadding(),
+                    onPickMedia = { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                    onPickAudio = { pickAudio.launch(arrayOf("audio/*")) },
+                    onPickAny = { pickAnything.launch(arrayOf("video/*", "image/*", "audio/*")) },
+                    onAddText = { showAddText = true },
+                    onRecordVoice = {
+                        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startVoiceOver()
+                        else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                )
+            }
+        }
+
+        SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp)) { data ->
+            Snackbar(data, shape = RoundedCornerShape(16.dp))
+        }
+    }
+
+    if (showAddText) TextEntryDialog(stringResource(UiR.string.dialog_add_text_title), "", onConfirm = { showAddText = false; if (it.isNotBlank()) vm.addText(it) }, onDismiss = { showAddText = false })
+    if (showRename) TextEntryDialog(stringResource(UiR.string.dialog_rename_project), project.name, onConfirm = { showRename = false; vm.renameProject(it) }, onDismiss = { showRename = false })
+    ExportResultDialog(vm, ui)
+}
+
+@Composable
+private fun TopBar(vm: EditorViewModel, project: Project, onBack: () -> Unit, onRename: () -> Unit, onExport: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        ExpressiveIconButton(Icons.Rounded.Close, stringResource(UiR.string.action_back), onBack)
+        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onRename).padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Text(project.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${project.canvas.width}×${project.canvas.height} · ${project.canvas.fps} fps", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+            )
+        }
+        PillButton(stringResource(UiR.string.action_export), onExport, icon = Icons.Rounded.Download, tone = PillTone.FILLED, modifier = Modifier.padding(start = 4.dp, end = 4.dp))
+    }
+}
+
+/** Time on the left, play in the middle, undo and redo on the right. Nothing else. */
+@Composable
+private fun TransportBar(vm: EditorViewModel, pv: androidx.compose.runtime.State<app.dinduy.frame.engine.PreviewState>, project: Project, isPlaying: Boolean) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+        TimeReadout(pv, project, Modifier.align(Alignment.CenterStart))
+        MorphingTransportButton(
+            if (isPlaying) TransportMode.PAUSE else TransportMode.PLAY, vm::togglePlay,
+            stringResource(if (isPlaying) UiR.string.cd_pause else UiR.string.cd_play), size = 56.dp,
+        )
+        Row(Modifier.align(Alignment.CenterEnd)) {
+            ExpressiveIconButton(Icons.Rounded.Undo, stringResource(UiR.string.action_undo), vm::undo, enabled = ui.canUndo)
+            ExpressiveIconButton(Icons.Rounded.Redo, stringResource(UiR.string.action_redo), vm::redo, enabled = ui.canRedo)
+        }
+    }
+}
+
+@Composable
+private fun TimeReadout(pv: androidx.compose.runtime.State<app.dinduy.frame.engine.PreviewState>, project: Project, modifier: Modifier) {
+    val frame by remember(project.canvas.fps) { derivedStateOf { pv.value.positionUs * project.canvas.fps / 1_000_000L } }
+    Column(modifier) {
+        Text(formatTimecode(frame * 1_000_000L / project.canvas.fps, project.canvas.fps, true), style = MaterialTheme.typography.titleSmall)
+        Text(formatTimecode(project.durationUs, project.canvas.fps, false), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** One button of the bottom toolbar. */
+private class Tool(val icon: ImageVector, val label: Int, val selected: Boolean = false, val onClick: () -> Unit)
+
+/**
+ * The only toolbar. With nothing selected it holds the things you start with; select a layer and it turns into
+ * that layer's tools, with Back on the left to return. Rare actions live under More.
+ */
+@Composable
+private fun BottomToolbar(vm: EditorViewModel, ui: EditorUiState, kind: LayerKind, layers: List<Layer>, onText: () -> Unit, onAudio: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    var more by remember { mutableStateOf(false) }
+    val tools = remember(kind, ui.panel, layers) { toolsFor(vm, ui, kind, onText, onAudio) }
+    Surface(Modifier.fillMaxWidth(), color = cs.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (kind != LayerKind.NONE) ToolbarItem(Icons.Rounded.ArrowBack, stringResource(UiR.string.action_back), { vm.clearSelection() })
+            for (t in tools) ToolbarItem(t.icon, stringResource(t.label), t.onClick, selected = t.selected)
+            if (kind != LayerKind.NONE) {
+                androidx.compose.foundation.layout.Box {
+                    ToolbarItem(Icons.Rounded.MoreVert, stringResource(UiR.string.tool_more), { more = true })
+                    DropdownMenu(more, { more = false }) {
+                        DropdownMenuItem({ Text(stringResource(UiR.string.tool_lock)) }, { more = false; vm.toggleLock() }, leadingIcon = { Icon(if (layers.any { it.locked }) Icons.Rounded.Lock else Icons.Rounded.LockOpen, null) })
+                        DropdownMenuItem({ Text(stringResource(UiR.string.tool_ripple_delete)) }, { more = false; vm.deleteSelection(ripple = true) }, leadingIcon = { Icon(Icons.Rounded.DeleteSweep, null) })
+                        DropdownMenuItem({ Text(stringResource(UiR.string.tool_select_many)) }, { more = false; vm.setMultiSelect(!ui.multiSelect) }, leadingIcon = { Icon(Icons.Rounded.CheckBox, null) })
+                        DropdownMenuItem({ Text(stringResource(UiR.string.tool_layers)) }, { more = false; vm.openPanel(Panel.LAYERS) }, leadingIcon = { Icon(Icons.Rounded.Layers, null) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun toolsFor(vm: EditorViewModel, ui: EditorUiState, kind: LayerKind, onText: () -> Unit, onAudio: () -> Unit): List<Tool> {
+    fun panel(p: Panel, icon: ImageVector, label: Int) = Tool(icon, label, ui.panel == p) { vm.openPanel(if (ui.panel == p) Panel.NONE else p) }
+    val split = Tool(Icons.Rounded.ContentCut, UiR.string.tool_split) { vm.splitAtPlayhead() }
+    val dup = Tool(Icons.Rounded.ContentCopy, UiR.string.tool_duplicate) { vm.duplicateSelection() }
+    val del = Tool(Icons.Rounded.Delete, UiR.string.tool_delete) { vm.deleteSelection() }
+    val move = panel(Panel.TRANSFORM, Icons.Rounded.OpenWith, UiR.string.tool_transform)
+    val motion = panel(Panel.MOTION, Icons.Rounded.AutoAwesome, UiR.string.tool_motion)
+    val effects = panel(Panel.EFFECTS, Icons.Rounded.Tune, UiR.string.tool_effects)
+    return when (kind) {
+        LayerKind.NONE -> listOf(
+            panel(Panel.ADD, Icons.Rounded.Add, UiR.string.tool_add),
+            Tool(Icons.Rounded.TextFields, UiR.string.tool_text, false, onText),
+            Tool(Icons.Rounded.GraphicEq, UiR.string.tool_audio, false, onAudio),
+            split,
+            Tool(Icons.Rounded.Flag, UiR.string.tool_marker) { vm.addMarker() },
+            panel(Panel.LAYERS, Icons.Rounded.Layers, UiR.string.tool_layers),
+            panel(Panel.PROJECT, Icons.Rounded.Settings, UiR.string.tool_project),
+        )
+        LayerKind.VIDEO -> listOf(split, move, motion, panel(Panel.SPEED, Icons.Rounded.Speed, UiR.string.tool_speed), panel(Panel.AUDIO, Icons.Rounded.GraphicEq, UiR.string.tool_audio), effects, dup, del)
+        LayerKind.IMAGE, LayerKind.ANIMATED -> listOf(split, move, motion, effects, dup, del)
+        LayerKind.AUDIO -> listOf(split, panel(Panel.AUDIO, Icons.Rounded.GraphicEq, UiR.string.tool_audio), panel(Panel.SPEED, Icons.Rounded.Speed, UiR.string.tool_speed), dup, del)
+        LayerKind.TEXT -> listOf(panel(Panel.TEXT, Icons.Rounded.TextFields, UiR.string.tool_text), panel(Panel.STYLE, Icons.Rounded.Palette, UiR.string.tool_style), move, motion, effects, split, dup, del)
+        LayerKind.SHAPE -> listOf(panel(Panel.STYLE, Icons.Rounded.Palette, UiR.string.tool_style), move, motion, effects, split, dup, del)
+        LayerKind.GROUP -> listOf(Tool(Icons.Rounded.CallSplit, UiR.string.tool_ungroup) { vm.ungroupSelection() }, move, motion, effects, split, dup, del)
+        LayerKind.ADJUSTMENT -> listOf(effects, move, split, dup, del)
+        LayerKind.MIXED -> listOf(Tool(Icons.Rounded.Folder, UiR.string.tool_group) { vm.groupSelection() }, move, dup, del)
+    }
+}
+
+@Composable
+private fun TextEntryDialog(title: String, initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss, title = { Text(title) },
+        text = { OutlinedTextField(text, { text = it }, singleLine = false, modifier = Modifier.fillMaxWidth()) },
+        confirmButton = { TextButton({ onConfirm(text) }) { Text(stringResource(UiR.string.action_ok)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(UiR.string.action_cancel)) } },
+    )
+}
