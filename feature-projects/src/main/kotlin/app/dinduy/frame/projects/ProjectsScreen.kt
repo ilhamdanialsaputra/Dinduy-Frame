@@ -35,14 +35,13 @@ import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -83,7 +82,7 @@ private val Destinations = listOf(
  * The app's home: four top-level destinations in a navigation bar.
  * Home (continue + start), Projects (2-column grid), Templates (examples and blank canvases), Settings.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProjectsScreen(vm: ProjectsViewModel, settings: SettingsValues, versionName: String, onOpen: (String) -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -118,9 +117,9 @@ fun ProjectsScreen(vm: ProjectsViewModel, settings: SettingsValues, versionName:
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            ShortNavigationBar {
+            NavigationBar {
                 Destinations.forEachIndexed { i, d ->
-                    ShortNavigationBarItem(
+                    NavigationBarItem(
                         selected = tab == i, onClick = { tab = i },
                         icon = { Icon(if (tab == i) d.filled else d.outlined, null) },
                         label = { Text(stringResource(d.label)) },
