@@ -593,6 +593,37 @@ class EditorViewModel(
         editLayers("motion_point") { l, local -> LayerProperties.toggleKeyframe(l, key, local.coerceIn(0L, l.durationUs), effectId) }
     }
 
+    // ---- curve of the segment (the gap between two points) under the playhead, like CapCut / Alight Motion ----
+
+    private fun segmentOf(l: Layer, local: TimeUs): Pair<TimeUs, TimeUs>? {
+        val ts = l.keyframeTimes().distinct().sorted()
+        val start = ts.lastOrNull { it <= local + KEY_TOLERANCE_US } ?: return null
+        val end = ts.firstOrNull { it > start + KEY_TOLERANCE_US } ?: return null
+        return start to end
+    }
+
+    /** True when the playhead is inside a gap that has a point on both sides. */
+    fun hasSegmentAtPlayhead(positionUs: TimeUs = positionUs()): Boolean {
+        val l = primaryLayer ?: return false
+        return segmentOf(l, positionUs - absoluteStartOf(l)) != null
+    }
+
+    /** The curve of that gap (taken from the first property that has a point where the gap starts). */
+    fun segmentEasing(positionUs: TimeUs = positionUs()): Easing? {
+        val l = primaryLayer ?: return null
+        val (start, _) = segmentOf(l, positionUs - absoluteStartOf(l)) ?: return null
+        return LayerProperties.tracks(l).flatMap { it.keyframes }.firstOrNull { kotlin.math.abs(it.timeUs - start) <= KEY_TOLERANCE_US }?.easing
+    }
+
+    /** Sets the curve of the gap under the playhead for EVERY animated property of the layer (position, size, opacity, volume...). */
+    fun setSegmentEasing(easing: Easing) {
+        val l = primaryLayer ?: return
+        val (start, _) = segmentOf(l, positionUs() - absoluteStartOf(l)) ?: return
+        val ids = LayerProperties.tracks(l).flatMap { t -> t.keyframes.filter { kotlin.math.abs(it.timeUs - start) <= KEY_TOLERANCE_US }.map { it.id } }.toSet()
+        if (ids.isEmpty()) return
+        editLayers("curve", setOf(l.id)) { layer, _ -> LayerProperties.setEasing(layer, ids, easing) }
+    }
+
     /** State of a property's points at the playhead for the primary layer (drives the diamond icons). */
     fun keyStatus(key: PropKey, effectId: String? = null, positionUs: TimeUs = positionUs()): LayerProperties.KeyStatus {
         val l = primaryLayer ?: return LayerProperties.KeyStatus.NONE

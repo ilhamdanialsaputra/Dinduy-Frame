@@ -110,7 +110,7 @@ private fun EmptyState(onNew: () -> Unit) {
 }
 
 @Composable
-private fun ProjectCard(vm: ProjectsViewModel, meta: ProjectMeta, thumbVersion: Int, actions: ProjectActions) {
+internal fun ProjectCard(vm: ProjectsViewModel, meta: ProjectMeta, thumbVersion: Int, actions: ProjectActions) {
     val thumb = rememberThumb(vm, meta, thumbVersion)
     val cs = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }

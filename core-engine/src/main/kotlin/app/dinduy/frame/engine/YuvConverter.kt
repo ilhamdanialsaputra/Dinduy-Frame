@@ -13,8 +13,12 @@ object YuvConverter {
      * and BT.601 for SD, which matches how players interpret untagged video.
      */
     fun toBitmap(image: Image, out: Bitmap) {
-        val w = image.width
-        val h = image.height
+        // Decoders pad frames to multiples of 16: only the crop rectangle is picture.
+        val crop = image.cropRect
+        val cl = crop.left.coerceAtLeast(0)
+        val ct = crop.top.coerceAtLeast(0)
+        val w = (if (crop.width() > 0) crop.width() else image.width).coerceAtLeast(2)
+        val h = (if (crop.height() > 0) crop.height() else image.height).coerceAtLeast(2)
         val outW = out.width
         val outH = out.height
         val planes = image.planes
@@ -32,14 +36,18 @@ object YuvConverter {
         val vRow = v.rowStride
         val vPix = v.pixelStride
         val hd = h >= 720
+        // Refuse to read outside the buffers (a damaged or unexpected layout must fail cleanly, not crash).
+        fun need(row: Int, pix: Int, rows: Int, cols: Int, top: Int, left: Int) = (top + rows - 1) * row + (left + cols - 1) * pix
+        require(need(yRow, yPix, h, w, ct, cl) < y.buffer.remaining() && need(uRow, uPix, (h + 1) / 2, (w + 1) / 2, ct / 2, cl / 2) < u.buffer.remaining() &&
+            need(vRow, vPix, (h + 1) / 2, (w + 1) / 2, ct / 2, cl / 2) < v.buffer.remaining()) { "unexpected YUV layout" }
         if (sc.px.size < outW * outH) sc.px = IntArray(outW * outH)
         val pixels = sc.px
         var idx = 0
         for (oy in 0 until outH) {
-            val sy = (oy.toLong() * h / outH).toInt().coerceIn(0, h - 1)
+            val sy = ct + (oy.toLong() * h / outH).toInt().coerceIn(0, h - 1)
             val cy = sy shr 1
             for (ox in 0 until outW) {
-                val sx = (ox.toLong() * w / outW).toInt().coerceIn(0, w - 1)
+                val sx = cl + (ox.toLong() * w / outW).toInt().coerceIn(0, w - 1)
                 val cx = sx shr 1
                 val yy = (yBuf[sy * yRow + sx * yPix].toInt() and 0xFF) - 16
                 val uu = (uBuf[cy * uRow + cx * uPix].toInt() and 0xFF) - 128

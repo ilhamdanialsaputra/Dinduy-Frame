@@ -135,8 +135,9 @@ fun ProjectsScreen(vm: ProjectsViewModel, settings: SettingsValues, versionName:
         ) { t ->
             when (t) {
                 0 -> HomeTab(
-                    vm, ui, homeState, onOpen = onOpen, onNew = { showNew = true }, onOpenFile = { openDoc.launch(arrayOf("*/*")) },
+                    vm, ui, homeState, actions, onOpen = onOpen, onNew = { showNew = true }, onOpenFile = { openDoc.launch(arrayOf("*/*")) },
                     onSeeAll = { tab = 1 }, onTemplate = { id -> vm.createFromTemplate(id, onOpen) },
+                    onBlank = { p -> vm.createBlank("", p, onOpen) }, onTemplates = { tab = 2 },
                 )
                 1 -> ProjectsTab(vm, ui, projectsState, actions, onNew = { showNew = true })
                 2 -> TemplatesTab(templatesState, onTemplate = { id -> vm.createFromTemplate(id, onOpen) }, onBlank = { p -> vm.createBlank("", p, onOpen) })

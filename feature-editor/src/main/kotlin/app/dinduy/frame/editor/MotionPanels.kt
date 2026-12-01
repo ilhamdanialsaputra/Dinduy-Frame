@@ -82,6 +82,34 @@ fun MotionPanel(vm: EditorViewModel, ui: EditorUiState, layer: Layer, pos: TimeU
 }
 
 /**
+ * "Curve": how the value travels through the gap between two points. One tap on a preset, or draw your own curve; it
+ * applies to every animated property of the layer (position, size, rotation, transparency, volume), as in CapCut.
+ */
+@Composable
+fun CurvePanel(vm: EditorViewModel, layer: Layer, pos: TimeUs) {
+    val easing = vm.segmentEasing(pos)
+    val cs = MaterialTheme.colorScheme
+    PanelBody {
+        if (easing == null) {
+            Text(stringResource(UiR.string.hint_curve_none), Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            EqualRow { PillButton(stringResource(UiR.string.kf_add_here), { vm.toggleKeyframeHere(forceAdd = true) }, Modifier.weight(1f), Icons.Rounded.Add, PillTone.FILLED) }
+        } else {
+            SectionTitle(stringResource(UiR.string.section_motion_style))
+            LiveStyleGrid(MotionStyle.matching(easing)) { vm.setSegmentEasing(it.easing) }
+            SectionTitle(stringResource(UiR.string.section_bezier))
+            val bez = easing as? Easing.CubicBezier ?: Easing.CubicBezier(0.4f, 0f, 0.2f, 1f)
+            BezierEditor(bez, onStart = { vm.beginEdit("curve") }, onChange = { vm.setSegmentEasing(it) }, onEnd = { vm.endEdit() })
+            SectionTitle(stringResource(UiR.string.section_spring))
+            val sp = easing as? Easing.Spring ?: Easing.Spring()
+            EditSlider(vm, "spring_stiffness", stringResource(UiR.string.prop_stiffness), "${sp.stiffness.roundToInt()}", sp.stiffness, 50f..1500f, { v -> vm.setSegmentEasing(sp.copy(stiffness = v)) })
+            EditSlider(vm, "spring_damping", stringResource(UiR.string.prop_damping), "%.2f".format(sp.dampingRatio), sp.dampingRatio, 0.1f..1.2f, { v -> vm.setSegmentEasing(sp.copy(dampingRatio = v)) }, listOf(1f))
+            SpringPlot(sp)
+            EqualRow { ToggleChip(stringResource(UiR.string.ms_hold), easing == Easing.Hold, { vm.setSegmentEasing(Easing.Hold) }) }
+        }
+    }
+}
+
+/**
  * "Motion points", the CapCut way. The big + adds a point at the playhead for position, size, rotation and transparency
  * (and volume for sound). The list below has one diamond per property for single-property points. Moving the playhead and
  * changing a value never adds a point on its own.

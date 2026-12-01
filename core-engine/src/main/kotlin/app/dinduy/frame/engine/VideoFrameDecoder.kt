@@ -2,32 +2,25 @@ package app.dinduy.frame.engine
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.ImageFormat
-import android.media.Image
-import android.media.ImageReader
 import android.media.MediaCodec
+import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
-import android.os.Handler
-import android.os.HandlerThread
 import java.io.Closeable
 import kotlin.math.abs
 
 /**
- * Random-access video frame source on top of MediaExtractor + MediaCodec (platform codecs, hardware when available).
- * Sequential access is cheap (it just keeps decoding); backward seeks or big jumps re-seek to the previous keyframe.
- * Not thread safe: use one instance from one thread (calls are synchronized for safety).
+ * Random-access video frame source on top of MediaExtractor + MediaCodec in BYTE-BUFFER mode: the decoder hands us
+ * its frames as YUV images in memory. (The first version rendered to an ImageReader surface; on many chipsets that
+ * aborts the whole process natively, which no try/catch can stop.) Sequential access is cheap (it keeps decoding);
+ * backward seeks or big jumps re-seek to the previous sync frame. Calls are synchronized; use one instance per thread.
  */
 class VideoFrameDecoder(context: Context, uri: Uri) : Closeable {
     private val extractor = MediaExtractor()
     private var codec: MediaCodec? = null
-    private var reader: ImageReader? = null
-    private val thread = HandlerThread("frame-reader").apply { start() }
-    private val handler = Handler(thread.looper)
-    private val imageLock = Object()
 
-    /** Coded frame size (before display rotation). */
+    /** Visible frame size (before display rotation). */
     var width = 0
         private set
     var height = 0
@@ -43,11 +36,15 @@ class VideoFrameDecoder(context: Context, uri: Uri) : Closeable {
     private var bitmap: Bitmap? = null
     private var bitmapPtsUs = Long.MIN_VALUE
     private var failed = false
+    private var goodFrames = 0
+    private var guardOpen = false
 
     val isUsable: Boolean get() = !failed && codec != null
 
     init {
         try {
+            DecoderGuard.init(context)
+            if (DecoderGuard.codecDisabled) throw IllegalStateException("codec path disabled by guard")
             extractor.setDataSource(context, uri, null)
             var track = -1
             for (i in 0 until extractor.trackCount) {
@@ -66,13 +63,14 @@ class VideoFrameDecoder(context: Context, uri: Uri) : Closeable {
                     ?: runCatching { format.getFloat(MediaFormat.KEY_FRAME_RATE).toInt() }.getOrNull()
                 if (fps != null && fps in 1..240) frameDurationUs = 1_000_000L / fps
             }
-            val r = ImageReader.newInstance(width, height, ImageFormat.YUV_420_888, 3)
-            reader = r
-            r.setOnImageAvailableListener({ synchronized(imageLock) { imageLock.notifyAll() } }, handler)
+            // Flexible YUV: every decoder can deliver this and getOutputImage() understands it.
+            format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+            DecoderGuard.begin(DecoderGuard.CODEC)
+            guardOpen = true
             val c = MediaCodec.createDecoderByType(mime)
-            c.configure(format, r.surface, null, 0)
-            c.start()
             codec = c
+            c.configure(format, null, null, 0)
+            c.start()
         } catch (e: Throwable) {
             FrameLog.e("decoder", "open failed", e)
             failed = true
@@ -117,8 +115,6 @@ class VideoFrameDecoder(context: Context, uri: Uri) : Closeable {
     private fun seek(c: MediaCodec, t: Long) {
         extractor.seekTo(t, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         c.flush()
-        // Frames decoded before the seek are stale: drop them so they are never shown.
-        runCatching { while (true) { reader?.acquireLatestImage()?.close() ?: break } }
         inputDone = false
         eosReached = false
         lastPtsUs = Long.MIN_VALUE
@@ -135,19 +131,26 @@ class VideoFrameDecoder(context: Context, uri: Uri) : Closeable {
                     val pts = info.presentationTimeUs
                     val eos = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                     val covers = pts + frameDurationUs > t
-                    val render = (covers || eos) && info.size > 0
-                    c.releaseOutputBuffer(index, render)
-                    if (render) {
-                        val image = awaitImage()
+                    val wanted = (covers || eos) && info.size > 0
+                    var stored = false
+                    if (wanted) {
+                        val image = c.getOutputImage(index)
                         if (image != null) {
-                            try { store(image, maxSide) } finally { image.close() }
-                            bitmapPtsUs = pts
-                            lastPtsUs = pts
+                            try { store(image, maxSide); stored = true } finally { image.close() }
+                        } else {
+                            // The decoder produced something that is not 8-bit YUV (10-bit HDR): this path cannot show it.
+                            c.releaseOutputBuffer(index, false)
+                            throw IllegalStateException("decoder output is not readable as YUV")
                         }
+                    }
+                    c.releaseOutputBuffer(index, false)
+                    lastPtsUs = pts
+                    if (stored) {
+                        bitmapPtsUs = pts
                         if (eos) eosReached = true
+                        noteGoodFrame()
                         return
                     }
-                    lastPtsUs = pts
                     if (eos) { eosReached = true; return }
                 }
                 index == MediaCodec.INFO_TRY_AGAIN_LATER -> if (eosReached) return
@@ -155,6 +158,10 @@ class VideoFrameDecoder(context: Context, uri: Uri) : Closeable {
             }
         }
         FrameLog.w("decoder", "timeout while seeking")
+    }
+
+    private fun noteGoodFrame() {
+        if (++goodFrames == 3 && guardOpen) { DecoderGuard.end(DecoderGuard.CODEC); guardOpen = false }
     }
 
     private fun feed(c: MediaCodec) {
@@ -171,21 +178,7 @@ class VideoFrameDecoder(context: Context, uri: Uri) : Closeable {
         }
     }
 
-    private fun awaitImage(): Image? {
-        val r = reader ?: return null
-        val end = System.currentTimeMillis() + IMAGE_TIMEOUT_MS
-        synchronized(imageLock) {
-            while (true) {
-                val img = try { r.acquireLatestImage() } catch (e: IllegalStateException) { null }
-                if (img != null) return img
-                val remaining = end - System.currentTimeMillis()
-                if (remaining <= 0) return null
-                imageLock.wait(remaining)
-            }
-        }
-    }
-
-    private fun store(image: Image, maxSide: Int) {
+    private fun store(image: android.media.Image, maxSide: Int) {
         val (w, h) = scaled(maxSide)
         var b = bitmap
         if (b == null || b.width != w || b.height != h) {
@@ -201,17 +194,15 @@ class VideoFrameDecoder(context: Context, uri: Uri) : Closeable {
         runCatching { codec?.stop() }
         runCatching { codec?.release() }
         codec = null
-        runCatching { reader?.close() }
-        reader = null
         runCatching { extractor.release() }
-        thread.quitSafely()
         bitmap?.recycle()
         bitmap = null
+        // A clean close means the decoder did not take the process down.
+        if (guardOpen) { DecoderGuard.end(DecoderGuard.CODEC); guardOpen = false }
     }
 
     private companion object {
         const val SEEK_THRESHOLD_US = 1_500_000L
         const val TIMEOUT_NS = 4_000_000_000L
-        const val IMAGE_TIMEOUT_MS = 600L
     }
 }

@@ -53,6 +53,8 @@ class MediaSources(
             val f = try { d.frameAt(sourceUs, maxSide) } catch (e: Throwable) { FrameLog.e("video", "decode failed", e); null }
             if (f != null) return f
         }
+        DecoderGuard.init(context)
+        if (DecoderGuard.retrieverDisabled) return null
         val fb = fallbacks.getOrPut(content.uri) {
             try { RetrieverFrames(context, resolver.resolve(content.uri)) } catch (e: Throwable) { FrameLog.e("video", "fallback open failed", e); null }
         } ?: return null
@@ -61,8 +63,9 @@ class MediaSources(
 
     /** Slow, compatible frame source. Returns bitmaps in the file's stored orientation (the renderer applies rotation). */
     private class RetrieverFrames(context: Context, uri: Uri) {
-        private val retriever = MediaMetadataRetriever().also { it.setDataSource(context, uri) }
+        private val retriever = MediaMetadataRetriever().also { DecoderGuard.begin(DecoderGuard.RETRIEVER); it.setDataSource(context, uri) }
         private var last: Bitmap? = null
+        private var good = 0
 
         fun frameAt(us: Long, maxSide: Int, rotationDeg: Int): Bitmap? {
             return try {
@@ -83,6 +86,7 @@ class MediaSources(
                 }
                 last?.let { if (it !== bmp && !it.isRecycled) it.recycle() }
                 last = bmp
+                if (++good == 3) DecoderGuard.end(DecoderGuard.RETRIEVER)
                 bmp
             } catch (e: Throwable) {
                 FrameLog.w("video", "fallback frame failed", e)
@@ -91,6 +95,7 @@ class MediaSources(
         }
 
         fun close() {
+            DecoderGuard.end(DecoderGuard.RETRIEVER)
             runCatching { retriever.release() }
             last?.let { if (!it.isRecycled) it.recycle() }
             last = null

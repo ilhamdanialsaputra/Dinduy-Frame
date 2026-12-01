@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import app.dinduy.frame.engine.PerformanceMode
 import app.dinduy.frame.engine.SettingsValues
 import app.dinduy.frame.ui.ConnectedToggleGroup
 import app.dinduy.frame.ui.PillButton
@@ -75,18 +74,7 @@ internal fun SettingsTab(vm: ProjectsViewModel, s: SettingsValues, versionName: 
 
             GroupTitle(UiR.string.settings_editor)
             Group(
-                { SwitchRow(stringResource(UiR.string.setting_pro_mode), s.proMode) { v -> vm.settings.update { it.copy(proMode = v) } } },
                 { SwitchRow(stringResource(UiR.string.setting_haptics), s.haptics) { v -> vm.settings.update { it.copy(haptics = v) } } },
-                {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(stringResource(UiR.string.setting_performance), style = MaterialTheme.typography.bodyLarge)
-                        ConnectedToggleGroup(
-                            listOf(stringResource(UiR.string.perf_auto), stringResource(UiR.string.perf_low), stringResource(UiR.string.perf_normal)),
-                            PerformanceMode.entries.indexOf(s.performanceMode),
-                            { i -> vm.settings.update { it.copy(performanceMode = PerformanceMode.entries[i]) } },
-                        )
-                    }
-                },
             )
 
             GroupTitle(UiR.string.settings_help)

@@ -9,7 +9,7 @@ import app.dinduy.frame.model.TimeUs
 import app.dinduy.frame.model.Vec2
 
 /** Which bottom panel is open. Only one at a time, always in the thumb zone. */
-enum class Panel { NONE, ADD, LAYERS, TRANSFORM, STYLE, TEXT, AUDIO, SPEED, MOTION, KEYFRAME, EFFECTS, PROJECT, EXPORT, COLOR }
+enum class Panel { NONE, ADD, LAYERS, TRANSFORM, STYLE, TEXT, AUDIO, SPEED, MOTION, KEYFRAME, CURVE, EFFECTS, PROJECT, EXPORT, COLOR }
 
 /** What the color picker edits. */
 enum class ColorTarget { FILL, STROKE, TEXT_FILL, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, BACKGROUND }

@@ -31,3 +31,15 @@
 - Top bar: tutup, nama proyek, chip kualitas (720p/1080p/2K/4K), tombol Ekspor.
 - Strip titik gerak: sebelumnya / + / berikutnya.
 - Bahasa Indonesia lengkap (`values-in`), Inggris tetap bawaan.
+
+## Putaran 2
+- **Crash video (native) + crash berulang tiap buka app**: jalur decode lama memakai `ImageReader` sebagai surface decoder yang bisa
+  abort native di banyak chipset (tidak bisa ditangkap try/catch), dan Beranda merender thumbnail proyek berisi video saat app dibuka.
+  Sekarang decode berbasis buffer (`getOutputImage`) tanpa ImageReader, dan ada "sekring" `DecoderGuard`: kalau proses mati saat decoder
+  berjalan, app berikutnya otomatis mematikan jalur itu (MediaCodec -> MediaMetadataRetriever -> placeholder) dan tidak crash lagi. Reset sendiri setelah update app.
+- **Kurva antar titik gerak** (gaya CapCut/Alight Motion): tombol "Kurva" di strip titik gerak membuka panel preset + kurva bezier + pegas
+  untuk celah di bawah playhead. Berlaku untuk SEMUA properti beranimasi (posisi, ukuran, rotasi, transparansi, volume). Zoom tidak mengubahnya.
+- Diamond titik gerak di timeline diperbesar, plus garis penghubung antar titik (celahnya kelihatan).
+- Tombol zoom in/out di timeline (playhead tetap di tengah).
+- "Mode ringan/performa" dihapus (otomatis di belakang layar). Pilihan Sederhana/Pro dihapus (selalu lengkap).
+- Beranda ala Clipa: bar merek, sapaan, kartu "Proyek baru" besar + aksi cepat, mulai cepat per rasio, template, grid proyek terbaru.

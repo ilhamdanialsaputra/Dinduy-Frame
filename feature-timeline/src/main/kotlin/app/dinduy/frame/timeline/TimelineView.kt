@@ -585,12 +585,20 @@ private fun DrawScope.drawMotionRow(row: TimelineRow, top: Float, rh: Float, sta
     val x1 = state.timeToX(row.absEndUs)
     drawRoundRect(cs.motionRow, Offset(x0, top + 4f), Size(max(0f, x1 - x0), rh - 8f), CornerRadius(12f))
     val kfs = row.track?.keyframes ?: return
+    // The gap between two points is the curve segment: draw it so it reads as one thing, like CapCut.
+    for (i in 0 until kfs.size - 1) {
+        val a = state.timeToX(row.absStartUs + kfs[i].timeUs)
+        val b = state.timeToX(row.absStartUs + kfs[i + 1].timeUs)
+        if (b < -20f || a > w + 20f) continue
+        drawLine(cs.keyframe.copy(alpha = 0.6f), Offset(a, cy), Offset(b, cy), strokeWidth = 5f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    }
     for (k in kfs) {
         val x = state.timeToX(row.absStartUs + k.timeUs)
         if (x < -20f || x > w + 20f) continue
         val sel = k.id in selected
-        val r = if (sel) 9f else 7f
+        val r = if (sel) 15f else 12f
         val d = Path().apply { moveTo(x, cy - r); lineTo(x + r, cy); lineTo(x, cy + r); lineTo(x - r, cy); close() }
+        drawPath(d, Color.Black.copy(alpha = 0.55f), style = androidx.compose.ui.graphics.drawscope.Stroke(5f))
         drawPath(d, if (sel) cs.keyframeSelected else cs.keyframe)
     }
 }
@@ -643,12 +651,22 @@ private fun DrawScope.drawClip(
         }
         // Collapsed Motion point marks on the bottom edge.
         if (layer.hasKeyframes()) {
-            val times = layer.keyframeTimes()
-            if (times.size < 150) for (t in times) {
-                val kx = state.timeToX(row.absStartUs + t)
-                if (kx < left || kx > left + width) continue
-                val d = Path().apply { moveTo(kx, y + hgt - 10f); lineTo(kx + 5f, y + hgt - 5f); lineTo(kx, y + hgt); lineTo(kx - 5f, y + hgt - 5f); close() }
-                drawPath(d, cs.keyframe)
+            val times = layer.keyframeTimes().sorted()
+            val ky = y + hgt - 14f * density
+            val kr = 8f * density
+            if (times.size < 150) {
+                for (i in 0 until times.size - 1) {
+                    val a = max(state.timeToX(row.absStartUs + times[i]), left)
+                    val b = min(state.timeToX(row.absStartUs + times[i + 1]), left + width)
+                    if (b > a) drawLine(cs.keyframe.copy(alpha = 0.65f), Offset(a, ky), Offset(b, ky), strokeWidth = 3f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+                for (t in times) {
+                    val kx = state.timeToX(row.absStartUs + t)
+                    if (kx < left || kx > left + width) continue
+                    val d = Path().apply { moveTo(kx, ky - kr); lineTo(kx + kr, ky); lineTo(kx, ky + kr); lineTo(kx - kr, ky); close() }
+                    drawPath(d, Color.Black.copy(alpha = 0.55f), style = androidx.compose.ui.graphics.drawscope.Stroke(2.2f * density))
+                    drawPath(d, cs.keyframe)
+                }
             }
         }
     }

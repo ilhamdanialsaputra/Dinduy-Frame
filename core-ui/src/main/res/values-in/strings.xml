@@ -446,4 +446,14 @@
     <string name="cd_mute_clip">Bisukan atau bunyikan klip</string>
     <string name="cd_add_media">Tambah media</string>
     <string name="export_original">Ukuran kanvas</string>
+    <string name="panel_curve">Kurva</string>
+    <string name="kf_curve">Kurva</string>
+    <string name="hint_curve_none">Taruh playhead di antara dua titik untuk mengatur cara nilai bergerak dari titik satu ke berikutnya. Perlu minimal dua titik.</string>
+    <string name="home_greeting">Halo</string>
+    <string name="home_subtitle">Mau bikin video apa hari ini?</string>
+    <string name="home_quick_start">Mulai cepat</string>
+    <string name="home_for_you">Pilihan untuk Anda</string>
+    <string name="home_recent">Proyek terbaru</string>
+    <string name="home_new_sub">Mulai dari klip, foto, atau kanvas kosong</string>
+    <string name="cd_zoom_out">Perkecil timeline</string>
 </resources>

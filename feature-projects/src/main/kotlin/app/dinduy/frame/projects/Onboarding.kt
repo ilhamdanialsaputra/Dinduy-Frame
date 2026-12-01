@@ -59,7 +59,7 @@ import kotlin.math.roundToInt
 @Composable
 fun OnboardingScreen(onFinish: (pro: Boolean, leftHanded: Boolean) -> Unit, onSkip: () -> Unit) {
     var step by remember { mutableIntStateOf(0) }
-    var pro by remember { mutableStateOf(false) }
+    val pro = true
     var left by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     val last = 3
@@ -93,10 +93,9 @@ fun OnboardingScreen(onFinish: (pro: Boolean, leftHanded: Boolean) -> Unit, onSk
                         ScrubDemo(onDone = { done = true })
                     }
                     else -> {
-                        Title(UiR.string.tour_style_title); Body(UiR.string.tour_style_body)
+                        Title(UiR.string.tour_hand)
                         Column(Modifier.padding(top = 20.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Text(stringResource(UiR.string.tour_mode), style = MaterialTheme.typography.labelLarge)
-                            ConnectedToggleGroup(listOf(stringResource(UiR.string.mode_simple), stringResource(UiR.string.mode_pro)), if (pro) 1 else 0, { pro = it == 1 })
+                            ConnectedToggleGroup(listOf(stringResource(UiR.string.hand_right), stringResource(UiR.string.hand_left)), if (left) 1 else 0, { left = it == 1 })
                         }
                     }
                 }

@@ -39,6 +39,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -270,6 +273,14 @@ private fun EditorContent(
                         vm.timelineMedia, actions, followPlayhead = false, modifier = Modifier.fillMaxSize().padding(top = 8.dp),
                         centerPlayhead = true, describe = stringResource(UiR.string.cd_timeline),
                     )
+                    // Zoom: the playhead stays put, so keyframes and curves stay exactly where they are.
+                    Row(
+                        Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 6.dp).clip(RoundedCornerShape(50))
+                            .background(cs.surfaceContainerHighest.copy(alpha = 0.92f)),
+                    ) {
+                        ExpressiveIconButton(Icons.Rounded.ZoomOut, stringResource(UiR.string.cd_zoom_out), { timelineState.pxPerSecond = (timelineState.pxPerSecond / 1.6f).coerceIn(6f, 4000f) }, size = 40.dp)
+                        ExpressiveIconButton(Icons.Rounded.ZoomIn, stringResource(UiR.string.cd_zoom_in), { timelineState.pxPerSecond = (timelineState.pxPerSecond * 1.6f).coerceIn(6f, 4000f) }, size = 40.dp)
+                    }
                     TimelinePin(Icons.Rounded.VolumeUp, stringResource(UiR.string.cd_mute_clip), Modifier.align(Alignment.CenterStart).padding(start = 6.dp, top = 24.dp)) {
                         if (selectedLayers.any { it.content.hasSound }) vm.toggleMuteSelection() else vm.toast(UiR.string.msg_select_layer_first)
                     }
@@ -406,6 +417,15 @@ private fun KeyframeBar(
             ExpressiveIconButton(Icons.Rounded.NavigateNext, stringResource(UiR.string.cd_next_motion_point), { vm.seekToKeyframe(true) }, size = 40.dp)
             Box(Modifier.weight(1f))
             if (count > 0) Text(stringResource(UiR.string.kf_points_count, count), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+            val hasGap = vm.hasSegmentAtPlayhead(pv.value.positionUs)
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(if (ui.panel == Panel.CURVE) cs.primaryContainer else cs.surfaceContainerHigh)
+                    .clickable(enabled = hasGap, role = Role.Button) { vm.openPanel(Panel.CURVE) }.height(40.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(Icons.Rounded.ShowChart, null, Modifier.size(20.dp), tint = if (hasGap) cs.onSurface else cs.onSurface.copy(alpha = 0.38f))
+                Text(stringResource(UiR.string.kf_curve), style = MaterialTheme.typography.labelLarge, color = if (hasGap) cs.onSurface else cs.onSurface.copy(alpha = 0.38f))
+            }
             ExpressiveIconButton(Icons.Rounded.Timeline, stringResource(UiR.string.panel_keyframe), { vm.openPanel(Panel.KEYFRAME) }, size = 40.dp, selected = ui.panel == Panel.KEYFRAME)
         }
     }

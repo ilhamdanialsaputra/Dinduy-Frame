@@ -65,7 +65,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.dinduy.frame.engine.PerformanceMode
 import app.dinduy.frame.engine.SettingsValues
 import app.dinduy.frame.model.AudioSettings
 import app.dinduy.frame.model.BlendMode
@@ -119,7 +118,7 @@ fun PanelHost(
     val title = when (ui.panel) {
         Panel.ADD -> UiR.string.panel_add; Panel.LAYERS -> UiR.string.panel_layers; Panel.TRANSFORM -> UiR.string.panel_transform
         Panel.STYLE -> UiR.string.panel_style; Panel.TEXT -> UiR.string.panel_text; Panel.AUDIO -> UiR.string.panel_audio
-        Panel.SPEED -> UiR.string.panel_speed; Panel.MOTION -> UiR.string.panel_animate; Panel.KEYFRAME -> UiR.string.panel_keyframe; Panel.EFFECTS -> UiR.string.panel_effects
+        Panel.SPEED -> UiR.string.panel_speed; Panel.MOTION -> UiR.string.panel_animate; Panel.KEYFRAME -> UiR.string.panel_keyframe; Panel.CURVE -> UiR.string.panel_curve; Panel.EFFECTS -> UiR.string.panel_effects
         Panel.PROJECT -> UiR.string.panel_project; Panel.EXPORT -> UiR.string.panel_export; Panel.COLOR -> UiR.string.panel_color; Panel.NONE -> UiR.string.panel_add
     }
     BottomPanel(stringResource(title), vm::closePanel, modifier) {
@@ -133,6 +132,7 @@ fun PanelHost(
             Panel.SPEED -> if (primary != null) SpeedPanel(vm, primary)
             Panel.MOTION -> if (primary != null) MotionPanel(vm, ui, primary, pos, settings)
             Panel.KEYFRAME -> if (primary != null) KeyframePanel(vm, ui, primary, pos)
+            Panel.CURVE -> if (primary != null) CurvePanel(vm, primary, pos)
             Panel.EFFECTS -> if (primary != null) EffectsPanel(vm, primary, pos)
             Panel.PROJECT -> ProjectPanel(vm, project, settings)
             Panel.EXPORT -> ExportPanel(vm, ui, project)
@@ -472,20 +472,12 @@ private fun ProjectPanel(vm: EditorViewModel, project: Project, settings: Settin
             Text(stringResource(UiR.string.prop_background), Modifier.padding(start = 8.dp).align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyLarge)
         }
         SectionTitle(stringResource(UiR.string.section_editor_settings))
-        SwitchRow(stringResource(UiR.string.setting_pro_mode), settings.proMode, { v -> vm.settings.update { it.copy(proMode = v) } })
         SwitchRow(stringResource(UiR.string.setting_snapping), settings.snapping, { v -> vm.settings.update { it.copy(snapping = v) } })
         SwitchRow(stringResource(UiR.string.setting_grid), settings.showGrid, { v -> vm.settings.update { it.copy(showGrid = v) } })
         SwitchRow(stringResource(UiR.string.setting_safe_area), settings.showSafeArea, { v -> vm.settings.update { it.copy(showSafeArea = v) } })
         SwitchRow(stringResource(UiR.string.setting_rulers), settings.showRulers, { v -> vm.settings.update { it.copy(showRulers = v) } })
         SwitchRow(stringResource(UiR.string.setting_left_handed), settings.leftHanded, { v -> vm.settings.update { it.copy(leftHanded = v) } })
         SwitchRow(stringResource(UiR.string.setting_haptics), settings.haptics, { v -> vm.settings.update { it.copy(haptics = v) } })
-        SectionTitle(stringResource(UiR.string.setting_performance))
-        ConnectedToggleGroup(
-            listOf(stringResource(UiR.string.perf_auto), stringResource(UiR.string.perf_low), stringResource(UiR.string.perf_normal)),
-            PerformanceMode.entries.indexOf(settings.performanceMode),
-            { i -> vm.settings.update { it.copy(performanceMode = PerformanceMode.entries[i]) } },
-            Modifier.padding(horizontal = 16.dp),
-        )
         SectionTitle(stringResource(UiR.string.setting_theme))
         val modes = listOf("SYSTEM", "LIGHT", "DARK", "AMOLED")
         ConnectedToggleGroup(

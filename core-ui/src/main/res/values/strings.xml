@@ -455,4 +455,14 @@
     <string name="cd_mute_clip">Mute or unmute clip</string>
     <string name="cd_add_media">Add media</string>
     <string name="export_original">Canvas size</string>
+    <string name="panel_curve">Curve</string>
+    <string name="kf_curve">Curve</string>
+    <string name="hint_curve_none">Put the playhead between two points to shape how the value moves from one to the next. You need at least two points.</string>
+    <string name="home_greeting">Hello</string>
+    <string name="home_subtitle">What will you make today?</string>
+    <string name="home_quick_start">Quick start</string>
+    <string name="home_for_you">Templates for you</string>
+    <string name="home_recent">Recent projects</string>
+    <string name="home_new_sub">Start with clips, photos or a blank canvas</string>
+    <string name="cd_zoom_out">Zoom out timeline</string>
 </resources>

@@ -10,7 +10,7 @@ data class SettingsValues(
     val themeMode: String = "SYSTEM",
     val dynamicColor: Boolean = false,
     val leftHanded: Boolean = false,
-    val proMode: Boolean = false,
+    val proMode: Boolean = true,
     val haptics: Boolean = true,
     val performanceMode: PerformanceMode = PerformanceMode.AUTO,
     val snapping: Boolean = true,
@@ -31,7 +31,7 @@ class AppSettings(context: Context) {
         themeMode = prefs.getString("theme", "SYSTEM") ?: "SYSTEM",
         dynamicColor = prefs.getBoolean("dynamic2", false),
         leftHanded = prefs.getBoolean("left", false),
-        proMode = prefs.getBoolean("pro", false),
+        proMode = prefs.getBoolean("pro2", true),
         haptics = prefs.getBoolean("haptics", true),
         performanceMode = runCatching { PerformanceMode.valueOf(prefs.getString("perf", "AUTO") ?: "AUTO") }.getOrDefault(PerformanceMode.AUTO),
         snapping = prefs.getBoolean("snapping", true),
@@ -47,7 +47,7 @@ class AppSettings(context: Context) {
         _values.value = v
         prefs.edit()
             .putString("theme", v.themeMode).putBoolean("dynamic2", v.dynamicColor).putBoolean("left", v.leftHanded)
-            .putBoolean("pro", v.proMode).putBoolean("haptics", v.haptics).putString("perf", v.performanceMode.name)
+            .putBoolean("pro2", v.proMode).putBoolean("haptics", v.haptics).putString("perf", v.performanceMode.name)
             .putBoolean("snapping", v.snapping).putBoolean("grid", v.showGrid).putBoolean("safe", v.showSafeArea)
             .putBoolean("rulers", v.showRulers).putInt("export_short", v.exportShortSide).putBoolean("onboarding", v.onboardingDone)
             .apply()
