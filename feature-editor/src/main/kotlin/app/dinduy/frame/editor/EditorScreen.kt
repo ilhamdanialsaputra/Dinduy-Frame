@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Layers
@@ -107,6 +109,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -123,6 +127,8 @@ import app.dinduy.frame.timeline.TimelineView
 import app.dinduy.frame.timeline.formatTimecode
 import app.dinduy.frame.ui.ClipaEditorTheme
 import app.dinduy.frame.ui.ExpressiveIconButton
+import app.dinduy.frame.ui.bounceClick
+import app.dinduy.frame.ui.DockItem
 import app.dinduy.frame.ui.KeyframeYellow
 import app.dinduy.frame.ui.ToolbarItem
 import app.dinduy.frame.ui.FrameMotion
@@ -277,14 +283,6 @@ private fun EditorContent(
                         vm.timelineMedia, actions, followPlayhead = false, modifier = Modifier.fillMaxSize().padding(top = 8.dp),
                         centerPlayhead = true, describe = stringResource(UiR.string.cd_timeline),
                     )
-                    // Zoom: the playhead stays put, so keyframes and curves stay exactly where they are.
-                    Row(
-                        Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 6.dp).clip(RoundedCornerShape(50))
-                            .background(cs.surfaceContainerHighest.copy(alpha = 0.92f)),
-                    ) {
-                        ExpressiveIconButton(Icons.Rounded.ZoomOut, stringResource(UiR.string.cd_zoom_out), { timelineState.pxPerSecond = (timelineState.pxPerSecond / 1.6f).coerceIn(6f, 4000f) }, size = 40.dp)
-                        ExpressiveIconButton(Icons.Rounded.ZoomIn, stringResource(UiR.string.cd_zoom_in), { timelineState.pxPerSecond = (timelineState.pxPerSecond * 1.6f).coerceIn(6f, 4000f) }, size = 40.dp)
-                    }
                     TimelinePin(Icons.Rounded.VolumeUp, stringResource(UiR.string.cd_mute_clip), Modifier.align(Alignment.CenterStart).padding(start = 6.dp, top = 24.dp)) {
                         if (selectedLayers.any { it.content.hasSound }) vm.toggleMuteSelection() else vm.toast(UiR.string.msg_select_layer_first)
                     }
@@ -294,7 +292,7 @@ private fun EditorContent(
                 }
             }
 
-            BottomToolbar(vm, ui, kind, selectedLayers, onText = { showAddText = true }, onAudio = { pickAudio.launch(arrayOf("audio/*")) })
+            BottomToolbar(vm, ui, kind, selectedLayers, onText = { showAddText = true }, onAudio = { pickAudio.launch(arrayOf("audio/*")) }, onRename = { showRename = true })
         }
 
         // Bottom sheet
@@ -333,19 +331,14 @@ private fun EditorContent(
 private fun TopBar(vm: EditorViewModel, project: Project, settings: SettingsValues, onBack: () -> Unit, onRename: () -> Unit, onExport: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     var qualityMenu by remember { mutableStateOf(false) }
+    // Minimal: tutup di kiri; kualitas dan Export di kanan. Nama proyek ada di menu titik tiga.
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         ExpressiveIconButton(Icons.Rounded.Close, stringResource(UiR.string.action_back), onBack)
-        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onRename).padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Text(project.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                "${project.canvas.width}×${project.canvas.height} · ${project.canvas.fps} fps", style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant, maxLines = 1,
-            )
-        }
+        Spacer(Modifier.weight(1f))
         Box {
             Row(
                 Modifier.clip(RoundedCornerShape(50)).background(cs.surfaceContainerHigh)
-                    .clickable(role = Role.Button, onClickLabel = stringResource(UiR.string.cd_quality)) { qualityMenu = true }
+                    .bounceClick(role = Role.Button) { qualityMenu = true }
                     .padding(start = 14.dp, end = 8.dp).height(36.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -358,7 +351,12 @@ private fun TopBar(vm: EditorViewModel, project: Project, settings: SettingsValu
                 }
             }
         }
-        PillButton(stringResource(UiR.string.action_export), onExport, icon = Icons.Rounded.Download, tone = PillTone.FILLED, modifier = Modifier.padding(start = 8.dp, end = 4.dp))
+        val exportLabel = stringResource(UiR.string.action_export)
+        Box(
+            Modifier.padding(start = 10.dp, end = 4.dp).size(44.dp).bounceClick(onClick = onExport).clip(RoundedCornerShape(16.dp)).background(cs.primary)
+                .semantics { contentDescription = exportLabel },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.Download, null, Modifier.size(24.dp), tint = cs.onPrimary) }
     }
 }
 
@@ -449,33 +447,50 @@ private fun TimelinePin(icon: ImageVector, description: String, modifier: Modifi
     ) { Icon(icon, description, tint = if (primary) cs.onPrimary else cs.onSurface, modifier = Modifier.size(22.dp)) }
 }
 
-/** One button of the bottom toolbar. */
-private class Tool(val icon: ImageVector, val label: Int, val selected: Boolean = false, val onClick: () -> Unit)
+/** One button of the dock. */
+private class Tool(val icon: ImageVector, val label: Int, val selected: Boolean = false, val onClick: () -> Unit) {
+    var accent = false
+}
 
 /**
- * The only toolbar. With nothing selected it holds the things you start with; select a layer and it turns into
- * that layer's tools, with Back on the left to return. Rare actions live under More.
+ * Dock mengambang: hanya ikon, dan hanya tool yang aktif menampilkan namanya (melar dengan spring). Tanpa pilihan ia berisi
+ * hal-hal untuk memulai; pilih sebuah layer dan ia berubah menjadi tool layer itu, dengan Kembali di kiri. Aksi jarang
+ * dipakai ada di menu titik tiga.
  */
 @Composable
-private fun BottomToolbar(vm: EditorViewModel, ui: EditorUiState, kind: LayerKind, layers: List<Layer>, onText: () -> Unit, onAudio: () -> Unit) {
+private fun BottomToolbar(
+    vm: EditorViewModel, ui: EditorUiState, kind: LayerKind, layers: List<Layer>,
+    onText: () -> Unit, onAudio: () -> Unit, onRename: () -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
     var more by remember { mutableStateOf(false) }
     Surface(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), color = cs.surfaceContainer, shape = RoundedCornerShape(28.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), color = cs.surfaceContainerHigh,
+        shape = RoundedCornerShape(32.dp), tonalElevation = 3.dp, shadowElevation = 6.dp,
     ) {
       androidx.compose.animation.AnimatedContent(
         targetState = kind,
-        transitionSpec = { (fadeIn(FrameMotion.effects()) + slideInVertically(FrameMotion.spatial()) { it / 3 }) togetherWith fadeOut(FrameMotion.effects()) },
-        label = "toolbarSwap",
-      ) { kind ->
-        val tools = remember(kind, ui.panel, layers) { toolsFor(vm, ui, kind, onText, onAudio) }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (kind != LayerKind.NONE) ToolbarItem(Icons.Rounded.ArrowBack, stringResource(UiR.string.action_back), { vm.clearSelection() })
-            for (t in tools) ToolbarItem(t.icon, stringResource(t.label), t.onClick, selected = t.selected)
-            if (kind != LayerKind.NONE) {
-                androidx.compose.foundation.layout.Box {
-                    ToolbarItem(Icons.Rounded.MoreVert, stringResource(UiR.string.tool_more), { more = true })
-                    DropdownMenu(more, { more = false }) {
+        transitionSpec = { (fadeIn(FrameMotion.effects()) + slideInVertically(FrameMotion.playful()) { it / 2 }) togetherWith fadeOut(FrameMotion.effects()) },
+        label = "dockSwap",
+      ) { k ->
+        val tools = remember(k, ui.panel, layers) { toolsFor(vm, ui, k, onText, onAudio) }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (k != LayerKind.NONE) DockItem(Icons.Rounded.ArrowBack, stringResource(UiR.string.action_back), false, { vm.clearSelection() })
+            for (t in tools) DockItem(t.icon, stringResource(t.label), t.selected, t.onClick, accent = t.accent)
+            androidx.compose.foundation.layout.Box {
+                DockItem(Icons.Rounded.MoreVert, stringResource(UiR.string.tool_more), more, { more = true })
+                DropdownMenu(more, { more = false }) {
+                    if (k == LayerKind.NONE) {
+                        DropdownMenuItem({ Text(stringResource(UiR.string.dialog_rename_project)) }, { more = false; onRename() }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
+                        DropdownMenuItem({ Text(stringResource(UiR.string.tool_marker)) }, { more = false; vm.addMarker() }, leadingIcon = { Icon(Icons.Rounded.Flag, null) })
+                        DropdownMenuItem({ Text(stringResource(UiR.string.tool_layers)) }, { more = false; vm.openPanel(Panel.LAYERS) }, leadingIcon = { Icon(Icons.Rounded.Layers, null) })
+                        DropdownMenuItem({ Text(stringResource(UiR.string.tool_project)) }, { more = false; vm.openPanel(Panel.PROJECT) }, leadingIcon = { Icon(Icons.Rounded.Settings, null) })
+                    } else {
+                        DropdownMenuItem({ Text(stringResource(UiR.string.tool_duplicate)) }, { more = false; vm.duplicateSelection() }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
+                        DropdownMenuItem({ Text(stringResource(UiR.string.tool_keyframe)) }, { more = false; vm.openPanel(Panel.KEYFRAME) }, leadingIcon = { Icon(Icons.Rounded.Timeline, null) })
                         DropdownMenuItem({ Text(stringResource(UiR.string.tool_lock)) }, { more = false; vm.toggleLock() }, leadingIcon = { Icon(if (layers.any { it.locked }) Icons.Rounded.Lock else Icons.Rounded.LockOpen, null) })
                         DropdownMenuItem({ Text(stringResource(UiR.string.tool_ripple_delete)) }, { more = false; vm.deleteSelection(ripple = true) }, leadingIcon = { Icon(Icons.Rounded.DeleteSweep, null) })
                         DropdownMenuItem({ Text(stringResource(UiR.string.tool_select_many)) }, { more = false; vm.setMultiSelect(!ui.multiSelect) }, leadingIcon = { Icon(Icons.Rounded.CheckBox, null) })
@@ -491,32 +506,29 @@ private fun BottomToolbar(vm: EditorViewModel, ui: EditorUiState, kind: LayerKin
 private fun toolsFor(vm: EditorViewModel, ui: EditorUiState, kind: LayerKind, onText: () -> Unit, onAudio: () -> Unit): List<Tool> {
     fun panel(p: Panel, icon: ImageVector, label: Int) = Tool(icon, label, ui.panel == p) { vm.openPanel(if (ui.panel == p) Panel.NONE else p) }
     val split = Tool(Icons.Rounded.ContentCut, UiR.string.tool_split) { vm.splitAtPlayhead() }
-    val dup = Tool(Icons.Rounded.ContentCopy, UiR.string.tool_duplicate) { vm.duplicateSelection() }
     val del = Tool(Icons.Rounded.Delete, UiR.string.tool_delete) { vm.deleteSelection() }
     val move = panel(Panel.TRANSFORM, Icons.Rounded.OpenWith, UiR.string.tool_transform)
     val motion = panel(Panel.MOTION, Icons.Rounded.AutoAwesome, UiR.string.tool_animate)
-    val points = panel(Panel.KEYFRAME, Icons.Rounded.Timeline, UiR.string.tool_keyframe)
-    val effects = panel(Panel.EFFECTS, Icons.Rounded.Tune, UiR.string.tool_effects)
-    val filters = panel(Panel.FILTERS, Icons.Rounded.PhotoFilter, UiR.string.tool_filters)
+    // Filter + efek + AI digabung jadi satu panel "tampilan"; kecepatan + suara digabung jadi satu panel.
+    val look = panel(Panel.FILTERS, Icons.Rounded.PhotoFilter, UiR.string.tool_filters)
     val transitions = panel(Panel.TRANSITIONS, Icons.Rounded.SwapHoriz, UiR.string.tool_transitions)
+    val speed = panel(Panel.SPEED, Icons.Rounded.Speed, UiR.string.tool_speed)
+    val effects = panel(Panel.EFFECTS, Icons.Rounded.Tune, UiR.string.tool_effects)
     return when (kind) {
         LayerKind.NONE -> listOf(
-            panel(Panel.ADD, Icons.Rounded.Add, UiR.string.tool_add),
+            panel(Panel.ADD, Icons.Rounded.Add, UiR.string.tool_add).also { it.accent = true },
             Tool(Icons.Rounded.TextFields, UiR.string.tool_text, false, onText),
             Tool(Icons.Rounded.GraphicEq, UiR.string.tool_audio, false, onAudio),
             split,
-            Tool(Icons.Rounded.Flag, UiR.string.tool_marker) { vm.addMarker() },
-            panel(Panel.LAYERS, Icons.Rounded.Layers, UiR.string.tool_layers),
-            panel(Panel.PROJECT, Icons.Rounded.Settings, UiR.string.tool_project),
         )
-        LayerKind.VIDEO -> listOf(split, move, points, motion, filters, transitions, panel(Panel.SPEED, Icons.Rounded.Speed, UiR.string.tool_speed), panel(Panel.AUDIO, Icons.Rounded.GraphicEq, UiR.string.tool_audio), effects, dup, del)
-        LayerKind.IMAGE, LayerKind.ANIMATED -> listOf(split, move, points, motion, filters, transitions, effects, dup, del)
-        LayerKind.AUDIO -> listOf(split, panel(Panel.AUDIO, Icons.Rounded.GraphicEq, UiR.string.tool_audio), points, panel(Panel.SPEED, Icons.Rounded.Speed, UiR.string.tool_speed), dup, del)
-        LayerKind.TEXT -> listOf(panel(Panel.TEXT, Icons.Rounded.TextFields, UiR.string.tool_text), panel(Panel.STYLE, Icons.Rounded.Palette, UiR.string.tool_style), move, points, motion, transitions, effects, split, dup, del)
-        LayerKind.SHAPE -> listOf(panel(Panel.STYLE, Icons.Rounded.Palette, UiR.string.tool_style), move, points, motion, transitions, effects, split, dup, del)
-        LayerKind.GROUP -> listOf(Tool(Icons.Rounded.CallSplit, UiR.string.tool_ungroup) { vm.ungroupSelection() }, move, points, motion, effects, split, dup, del)
-        LayerKind.ADJUSTMENT -> listOf(effects, move, points, split, dup, del)
-        LayerKind.MIXED -> listOf(Tool(Icons.Rounded.Folder, UiR.string.tool_group) { vm.groupSelection() }, move, dup, del)
+        LayerKind.VIDEO -> listOf(split, move, motion, look, transitions, speed, del)
+        LayerKind.IMAGE, LayerKind.ANIMATED -> listOf(split, move, motion, look, transitions, del)
+        LayerKind.AUDIO -> listOf(split, panel(Panel.AUDIO, Icons.Rounded.GraphicEq, UiR.string.tool_audio), speed, del)
+        LayerKind.TEXT -> listOf(panel(Panel.TEXT, Icons.Rounded.TextFields, UiR.string.tool_text), panel(Panel.STYLE, Icons.Rounded.Palette, UiR.string.tool_style), move, motion, transitions, split, del)
+        LayerKind.SHAPE -> listOf(panel(Panel.STYLE, Icons.Rounded.Palette, UiR.string.tool_style), move, motion, transitions, split, del)
+        LayerKind.GROUP -> listOf(Tool(Icons.Rounded.CallSplit, UiR.string.tool_ungroup) { vm.ungroupSelection() }, move, motion, split, del)
+        LayerKind.ADJUSTMENT -> listOf(effects, move, split, del)
+        LayerKind.MIXED -> listOf(Tool(Icons.Rounded.Folder, UiR.string.tool_group) { vm.groupSelection() }, move, del)
     }
 }
 

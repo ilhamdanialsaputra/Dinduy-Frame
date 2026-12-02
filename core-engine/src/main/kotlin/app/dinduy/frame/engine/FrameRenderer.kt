@@ -202,8 +202,8 @@ class FrameRenderer(
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
         when (content) {
             is LayerContent.Video -> {
-                val frame = sources.videoFrameRotated(content, item.sourceTimeUs, maxSide)
-                if (frame == null) placeholder(canvas, w, h) else drawFit(canvas, frame.bitmap, frame.rotationDeg, w, h, paint)
+                val frame = sources.videoFrameRotated(content, item.sourceTimeUs, maxSide, item.layer.id)
+                if (frame == null) { if (!sources.liveMiss) placeholder(canvas, w, h) } else drawFit(canvas, frame.bitmap, frame.rotationDeg, w, h, paint)
             }
             is LayerContent.Image -> {
                 val bmp = sources.image(content.uri, maxSide)
@@ -298,4 +298,16 @@ class FrameRenderer(
     private companion object {
         @Suppress("unused") val OPEN_SHAPES = setOf(ShapeKind.LINE, ShapeKind.ARROW)
     }
+}
+
+/** Sisi terpanjang (piksel) yang dibutuhkan media sebuah layer pada skala render tertentu; sama persis dengan yang dipakai renderer. */
+internal fun mediaSideFor(item: RenderItem, scale: Float, mediaDetail: Float): Int {
+    val m = item.matrix
+    val own = Matrix().apply { setValues(floatArrayOf(m.a, m.c, m.tx, m.b, m.d, m.ty, 0f, 0f, 1f)) }
+    val total = Matrix().apply { setScale(scale, scale); preConcat(own) }
+    val v = FloatArray(9)
+    total.getValues(v)
+    val sx = hypot(v[Matrix.MSCALE_X], v[Matrix.MSKEW_Y])
+    val sy = hypot(v[Matrix.MSKEW_X], v[Matrix.MSCALE_Y])
+    return (max(item.layer.size.x * sx, item.layer.size.y * sy) * mediaDetail).toInt().coerceIn(64, 4096)
 }

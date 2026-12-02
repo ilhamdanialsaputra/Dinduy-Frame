@@ -41,3 +41,29 @@ Kalau CI merah, salin baris `e:` dari log, itu cukup untuk perbaikan cepat.
 2. Transisi: pasang di layer, scrub dan putar; lalu export dan cek hasil.
 3. Filter pada layer video + putar.
 4. AI hapus latar pada foto.
+
+---
+
+# v1.2.0: playback video mulus + editor lebih simpel
+
+## Playback video (akar lag ditemukan)
+Decode video dulu berjalan **sinkron di thread render**: tiap frame, tiap layer, thread render menunggu latensi codec,
+dan waktu tunggu antar layer ditumpuk. Sekarang:
+- `VideoPrefetcher`: satu thread decode per layer video yang selalu jalan di depan playhead (3-5 frame), frame disimpan sudah
+  terkonversi di ring buffer. Thread render hanya mengambil frame yang siap dan **tidak pernah menunggu saat playback**.
+  Kalau decoder belum sempat, frame sebelumnya dipakai lagi (frame turun, bukan video melambat/UI membeku).
+- Semua layer di-"hint" sebelum render, jadi decoder mereka bekerja PARALEL di banyak core.
+- Pergantian klip tanpa jeda: klip yang muncul < 0,7 dtk lagi sudah disiapkan (prewarm).
+- Arah mundur / scrub ke kiri: decode satu blok ke belakang lalu dilayani dari ring (tidak seek per frame).
+- Batas decoder hardware: 4 aktif (2 di HP lemah). Layer ke-5 dst tampil kosong saat playback, tapi tepat saat diam.
+- Export tetap memakai jalur sinkron frame-akurat (tidak berubah).
+- Proxy sekarang juga dibuat untuk proyek lama saat editor dibuka (bukan hanya saat import).
+- versionCode naik ke 3: ini juga me-reset "sekring" DecoderGuard. Kalau sebelumnya app pernah crash di decoder, jalur codec
+  sempat dimatikan dan video jatuh ke MediaMetadataRetriever (sangat lambat). Itu mungkin salah satu penyebab lag.
+
+## Editor
+- Dock ikon-saja: hanya tool aktif yang menampilkan nama (melar dengan spring + sudut morph). Tombol menekan membal.
+- Tombol berkurang: Filter+Efek+AI digabung (panel "Tampilan"), Kecepatan+Suara digabung, Duplikat/Kunci/Hapus-ripple/
+  Daftar keyframe/Layer pindah ke menu titik tiga.
+- Filter: tile berisi frame SAAT INI dengan filter itu; Transisi: tile berisi mini-animasi tiap transisi. Nama hanya untuk yang dipilih.
+- Top bar: tutup, kualitas, Export (ikon). Nama proyek ada di menu titik tiga. Tombol zoom timeline dihapus (pinch sudah ada).

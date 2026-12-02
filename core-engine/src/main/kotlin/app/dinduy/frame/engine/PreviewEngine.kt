@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import app.dinduy.frame.model.AudioClip
 import app.dinduy.frame.model.AudioPlanner
 import app.dinduy.frame.model.FrameEvaluator
+import app.dinduy.frame.model.LayerContent
 import app.dinduy.frame.model.Project
+import app.dinduy.frame.model.ResolvedContent
 import app.dinduy.frame.model.TimeUs
 import app.dinduy.frame.model.frameDurationUs
 import app.dinduy.frame.model.snapToFrame
@@ -23,6 +25,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** A rendered preview frame. Two bitmaps alternate so drawing never races the renderer. */
@@ -270,7 +273,7 @@ class PreviewEngine(
         renderer?.release()
         sources?.close()
         val resolver = UriResolver.forProject(context, p.id)
-        val s = MediaSources(context, profile.isLowEnd, resolver, ProxyStore(context, p.id))
+        val s = MediaSources(context, profile.isLowEnd, resolver, ProxyStore(context, p.id), prefetch = true)
         sources = s
         renderer = FrameRenderer(context, s, BitmapPool(profile.bitmapPoolBytes), resolver)
         resourcesProjectId = p.id
@@ -317,7 +320,26 @@ class PreviewEngine(
             bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
             bitmaps[idx] = bmp
         }
-        r.render(FrameEvaluator.evaluate(p, frameTime), bmp!!, scale)
+        val desc = FrameEvaluator.evaluate(p, frameTime)
+        val src = sources
+        if (src != null) {
+            // Playback tidak pernah menunggu decoder; saat diam/scrub boleh menunggu sebentar supaya frame tepat.
+            src.beginPass(if (playing) 0L else if (interactive) 45L else 350L)
+            // Semua layer video diberi tahu SEKARANG, jadi decoder mereka bekerja paralel (bukan satu per satu).
+            for (item in desc.items) {
+                val c = (item.content as? ResolvedContent.Media)?.content as? LayerContent.Video ?: continue
+                src.hintVideo(c, item.sourceTimeUs, mediaSideFor(item, scale, 1f), item.layer.id)
+            }
+            // Siapkan potongan yang akan muncul < 0,7 detik lagi supaya pergantian klip tanpa jeda.
+            if (playing && frameIndex % 8L == 0L) {
+                val ahead = FrameEvaluator.evaluate(p, min(max(0L, p.durationUs - 1), frameTime + 700_000L))
+                for (item in ahead.items) {
+                    val c = (item.content as? ResolvedContent.Media)?.content as? LayerContent.Video ?: continue
+                    src.prewarmVideo(c, item.sourceTimeUs, mediaSideFor(item, scale, 1f), item.layer.id)
+                }
+            }
+        }
+        r.render(desc, bmp!!, scale)
         previousIdx = publishedIdx
         publishedIdx = idx
         version++

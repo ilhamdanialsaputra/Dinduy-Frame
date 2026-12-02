@@ -18,8 +18,8 @@ android {
         applicationId = "app.dinduy.frame"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // ONNX Runtime membawa library native per-ABI. HP modern = arm64, jadi cukup satu ABI (APK jauh lebih kecil).
         ndk { abiFilters += listOf("arm64-v8a") }

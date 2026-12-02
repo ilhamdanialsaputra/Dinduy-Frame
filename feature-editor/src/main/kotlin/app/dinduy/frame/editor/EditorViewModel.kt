@@ -176,6 +176,7 @@ class EditorViewModel(
         saver.start()
         autosaver = saver
         _ui.update { it.copy(phase = EditorPhase.READY) }
+        ensureProxies(p)
         viewModelScope.launch {
             history.project.collect { proj ->
                 engine.setProject(proj)
@@ -369,6 +370,21 @@ class EditorViewModel(
         viewModelScope.launch {
             toast(UiR.string.proxy_creating)
             proxyStore.generate(uri, file, info.width, info.height, info.durationUs)
+        }
+    }
+
+    /** Proyek lama / video yang belum punya proxy dibuatkan satu per satu di latar belakang saat editor dibuka. */
+    private fun ensureProxies(p: Project) {
+        viewModelScope.launch {
+            val tried = HashSet<String>()
+            for (l in p.allLayers()) {
+                val c = l.content as? LayerContent.Video ?: continue
+                if (maxOf(c.sourceWidth, c.sourceHeight) <= 1280) continue
+                if (!c.uri.startsWith(UriResolver.PROJECT_SCHEME) || !tried.add(c.uri)) continue
+                if (proxyStore.lookup(c.uri) != null) continue
+                val f = java.io.File(mediaStore.mediaDir(projectId), java.io.File(c.uri.removePrefix(UriResolver.PROJECT_SCHEME)).name)
+                if (f.exists()) proxyStore.generate(c.uri, f, c.sourceWidth, c.sourceHeight, c.sourceDurationUs)
+            }
         }
     }
 

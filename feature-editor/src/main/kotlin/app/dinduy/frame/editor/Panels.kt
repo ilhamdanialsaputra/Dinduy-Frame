@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -113,6 +114,7 @@ fun PanelHost(
         val p = st?.positionUs ?: 0L
         if (st?.isPlaying == true) (p / 100_000L) * 100_000L else p
     } }
+    val frameState = engine?.frame?.collectAsState()
     val layers = ui.selection.mapNotNull { project.findLayer(it) }
     val primary = layers.firstOrNull()
     val title = when (ui.panel) {
@@ -130,12 +132,20 @@ fun PanelHost(
             Panel.STYLE -> if (primary != null) StylePanel(vm, ui, primary, pos)
             Panel.TEXT -> if (primary != null) TextPanel(vm, ui, primary, pos, settings)
             Panel.AUDIO -> if (primary != null) AudioPanel(vm, primary, pos, onRecordVoice)
-            Panel.SPEED -> if (primary != null) SpeedPanel(vm, primary)
+            Panel.SPEED -> if (primary != null) PanelBody {
+                // Kecepatan dan suara digabung: satu tombol di dock, satu panel.
+                SpeedContent(vm, primary)
+                if (primary.content.hasSound) AudioContent(vm, primary, pos, onRecordVoice)
+            }
             Panel.MOTION -> if (primary != null) MotionPanel(vm, ui, primary, pos, settings)
             Panel.KEYFRAME -> if (primary != null) KeyframePanel(vm, ui, primary, pos)
             Panel.CURVE -> if (primary != null) CurvePanel(vm, primary, pos)
             Panel.EFFECTS -> if (primary != null) EffectsPanel(vm, primary, pos, onImportModel)
-            Panel.FILTERS -> if (primary != null) FiltersPanel(vm, primary)
+            Panel.FILTERS -> if (primary != null) PanelBody {
+                // "Tampilan": filter visual di atas, efek dan AI di bawahnya, dalam satu panel.
+                FiltersContent(vm, primary, frameState)
+                EffectsContent(vm, primary, pos, onImportModel)
+            }
             Panel.TRANSITIONS -> if (primary != null) TransitionsPanel(vm, primary)
             Panel.PROJECT -> ProjectPanel(vm, project, settings)
             Panel.EXPORT -> ExportPanel(vm, ui, project)
@@ -383,7 +393,7 @@ private fun NudgeButton(icon: ImageVector, desc: Int, onClick: () -> Unit) {
 // ------------------------------------------------------------------------------------------------ audio
 
 @Composable
-private fun AudioPanel(vm: EditorViewModel, layer: Layer, pos: TimeUs, onRecordVoice: () -> Unit) {
+internal fun ColumnScope.AudioContent(vm: EditorViewModel, layer: Layer, pos: TimeUs, onRecordVoice: () -> Unit) {
     val local = localOf(vm, layer, pos)
     val settings = when (val c = layer.content) { is LayerContent.Video -> c.audio; is LayerContent.Audio -> c.audio; else -> null } ?: return
     val key = vm.forceKey
@@ -396,7 +406,6 @@ private fun AudioPanel(vm: EditorViewModel, layer: Layer, pos: TimeUs, onRecordV
     }
     val vol = settings.volume.valueAt(local, FloatSpace)
     val volStatus = LayerProperties.statusOf(layer, PropKey.VOLUME, pos - vm.absoluteStartOf(layer))
-    PanelBody {
         EditSlider(vm, "volume", stringResource(UiR.string.prop_volume), "${(vol * 100).roundToInt()}%", vol * 100f, 0f..200f, { v -> editAudio("volume") { a, lt -> a.copy(volume = a.volume.editedAt(lt, v / 100f, key)) } }, listOf(0f, 100f), keyStatus = volStatus, onKey = { vm.toggleKeyframe(PropKey.VOLUME) })
         EditSlider(vm, "fade_in", stringResource(UiR.string.prop_fade_in), "${"%.1f".format(settings.fadeInUs / 1_000_000f)}s", settings.fadeInUs / 1_000_000f, 0f..5f, { v -> editAudio("fade_in") { a, _ -> a.copy(fadeInUs = (v * 1_000_000f).toLong()) } })
         EditSlider(vm, "fade_out", stringResource(UiR.string.prop_fade_out), "${"%.1f".format(settings.fadeOutUs / 1_000_000f)}s", settings.fadeOutUs / 1_000_000f, 0f..5f, { v -> editAudio("fade_out") { a, _ -> a.copy(fadeOutUs = (v * 1_000_000f).toLong()) } })
@@ -405,15 +414,18 @@ private fun AudioPanel(vm: EditorViewModel, layer: Layer, pos: TimeUs, onRecordV
             if (layer.content is LayerContent.Video) PillButton(stringResource(UiR.string.action_extract_audio), vm::extractAudio, Modifier.weight(1f), Icons.Rounded.AudioFile)
             PillButton(stringResource(UiR.string.add_voice_over), onRecordVoice, Modifier.weight(1f), Icons.Rounded.Mic)
         }
-    }
+}
+
+@Composable
+private fun AudioPanel(vm: EditorViewModel, layer: Layer, pos: TimeUs, onRecordVoice: () -> Unit) {
+    PanelBody { AudioContent(vm, layer, pos, onRecordVoice) }
 }
 
 // ------------------------------------------------------------------------------------------------ speed
 
 @Composable
-private fun SpeedPanel(vm: EditorViewModel, layer: Layer) {
+internal fun ColumnScope.SpeedContent(vm: EditorViewModel, layer: Layer) {
     val speed = layer.timeRemap.speed
-    PanelBody {
         EditSlider(vm, "speed", stringResource(UiR.string.prop_speed), "${"%.2f".format(speed)}x", speed, 0.1f..4f, { v -> vm.setSpeed(v) }, listOf(0.5f, 1f, 2f))
         ChipRow(listOf(0.25f, 0.5f, 1f, 1.5f, 2f, 4f), { it == speed }, { "${it}x" }, { vm.setSpeed(it) })
         SwitchRow(stringResource(UiR.string.prop_reverse), layer.timeRemap.reverse, { vm.setReverse(it) })
@@ -421,16 +433,19 @@ private fun SpeedPanel(vm: EditorViewModel, layer: Layer) {
         if (layer.content is LayerContent.Video || layer.content is LayerContent.AnimatedImage) {
             EqualRow { PillButton(stringResource(UiR.string.action_freeze_frame), vm::freezeFrame, Modifier.weight(1f), Icons.Rounded.Image) }
         }
-    }
+}
+
+@Composable
+private fun SpeedPanel(vm: EditorViewModel, layer: Layer) {
+    PanelBody { SpeedContent(vm, layer) }
 }
 
 // ------------------------------------------------------------------------------------------------ effects
 
 @Composable
-private fun EffectsPanel(vm: EditorViewModel, layer: Layer, pos: TimeUs, onImportModel: () -> Unit) {
+internal fun ColumnScope.EffectsContent(vm: EditorViewModel, layer: Layer, pos: TimeUs, onImportModel: () -> Unit) {
     val local = localOf(vm, layer, pos)
     val key = vm.forceKey
-    PanelBody {
         SectionTitle(stringResource(UiR.string.section_blend))
         for (row in BlendMode.entries.chunked(3)) {
             EqualRow { for (m in row) ToggleChip(stringResource(blendLabel(m)), layer.blendMode == m, { vm.editLayers("blend") { l, _ -> l.copy(blendMode = m) } }, Modifier.weight(1f)) }
@@ -452,7 +467,11 @@ private fun EffectsPanel(vm: EditorViewModel, layer: Layer, pos: TimeUs, onImpor
             vm.editLayers("add_effect") { l, _ -> l.copy(effects = l.effects + EffectInstance(k, constant(effectDefault(k)))) }
         })
         AiSection(vm, layer, onImportModel)
-    }
+}
+
+@Composable
+private fun EffectsPanel(vm: EditorViewModel, layer: Layer, pos: TimeUs, onImportModel: () -> Unit) {
+    PanelBody { EffectsContent(vm, layer, pos, onImportModel) }
 }
 
 // ------------------------------------------------------------------------------------------------ project & settings
