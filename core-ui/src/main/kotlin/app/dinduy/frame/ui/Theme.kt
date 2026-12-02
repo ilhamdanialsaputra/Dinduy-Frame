@@ -4,9 +4,6 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -129,7 +126,6 @@ internal fun rememberTypography(): Typography {
 }
 
 /** App theme: Material 3 (expressive look, spring motion from FrameMotion) with Material You dynamic color (Android 12+), light, dark and AMOLED modes. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DinduyFrameTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
@@ -150,9 +146,8 @@ fun DinduyFrameTheme(
     }
     val scheme = if (mode == ThemeMode.AMOLED) amoled(base) else base
     CompositionLocalProvider(LocalLeftHanded provides leftHanded, LocalIsDark provides dark) {
-        MaterialExpressiveTheme(
+        MaterialTheme(
             colorScheme = scheme,
-            motionScheme = MotionScheme.expressive(),
             shapes = AppShapes,
             typography = rememberTypography(),
             content = content,
@@ -164,13 +159,11 @@ fun DinduyFrameTheme(
  * The editor is always dark, like Clipa and CapCut: footage looks right on a dark surround whatever the app theme is.
  * Wrap the editor in this; everything inside (sheets, sliders, dialogs) picks up the dark Clipa scheme.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ClipaEditorTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalIsDark provides true) {
-        MaterialExpressiveTheme(
+        MaterialTheme(
             colorScheme = BrandDark,
-            motionScheme = MotionScheme.expressive(),
             shapes = AppShapes,
             typography = rememberTypography(),
             content = content,

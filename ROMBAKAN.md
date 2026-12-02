@@ -24,7 +24,7 @@ Kalau CI merah, salin baris `e:` dari log, itu cukup untuk perbaikan cepat.
 - **Transisi** (18 shader, masuk/keluar per layer): panel Transisi. Shader diporting ke GLSL ES 2.0 dari koleksi GL Transitions (MIT), dijalankan offscreen lewat EGL + FBO. Kalau GL gagal, jatuh ke crossfade.
 - **AI hapus latar** (ONNX Runtime, offline, layer gambar): taruh `u2netp.onnx` di `core-engine/src/main/assets/models/` atau impor sekali dari tombol di panel Efek.
 - **Lottie**: animasi empty state proyek (`res/raw/lottie_*.json`).
-- **Tema**: `MaterialExpressiveTheme` + `MotionScheme.expressive()`, palet baru "Dinduy Electric" (indigo-violet + magenta), `LoadingIndicator` M3 asli.
+- **Tema**: palet baru "Dinduy Electric" (indigo-violet + magenta), shape lebih besar, motion spring ala Expressive lewat `FrameMotion`. `MaterialExpressiveTheme`/`LoadingIndicator` TIDAK dipakai: di Material3 1.4.0 API itu internal (build gagal), baru publik di 1.5.0-alpha.
 
 ## Daftar pustaka: dipakai / tidak
 | Pustaka | Status |

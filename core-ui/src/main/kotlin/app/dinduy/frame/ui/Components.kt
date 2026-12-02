@@ -505,11 +505,27 @@ fun WavyProgress(progress: Float, modifier: Modifier = Modifier, active: Boolean
     }
 }
 
-/** Loading indicator Material 3 Expressive asli: bentuk yang terus berubah (morph) sambil berputar. */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+/** Loading indicator: a shape that keeps morphing through the shape vocabulary while it spins. */
 @Composable
 fun LoadingBlob(modifier: Modifier = Modifier, size: Dp = 48.dp) {
-    androidx.compose.material3.LoadingIndicator(modifier = modifier.size(size), color = MaterialTheme.colorScheme.primary)
+    val cs = MaterialTheme.colorScheme
+    val cycle = FrameShapes.LoadingCycle
+    var index by remember { mutableIntStateOf(0) }
+    var rotation by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { t ->
+                if (last != 0L) rotation = (rotation + (t - last) / 1_000_000_000f * 120f) % 360f
+                last = t
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) { kotlinx.coroutines.delay(650); index = (index + 1) % cycle.size }
+    }
+    val shape = animatedShapeTo(cycle[index])
+    Box(modifier.size(size).rotate(rotation).clip(shape).background(cs.primary))
 }
 
 /**
@@ -600,7 +616,7 @@ fun ToolbarItem(
             // Indikator tumbuh dari tengah lewat graphicsLayer (tanpa relayout tiap frame animasi).
             Box(
                 Modifier.width(56.dp).height(32.dp)
-                    .graphicsLayer { scaleX = grow; alpha = grow }
+                    .graphicsLayer { scaleX = grow; this.alpha = grow }
                     .clip(RoundedCornerShape(16.dp))
                     .background(cs.secondaryContainer),
             )
