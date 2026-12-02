@@ -60,13 +60,17 @@ class PreviewEngine(
     @Volatile private var loop = false
     @Volatile private var playStartUs = 0L
     @Volatile private var playStartNano = 0L
+    @Volatile private var lastScrubNano = 0L
+    private var settleJob: Job? = null
 
     // Render-thread-only resources.
     private var sources: MediaSources? = null
     private var renderer: FrameRenderer? = null
     private var resourcesProjectId: String? = null
-    // Three buffers: the one just published and the one before it may still be on screen, so only the third is written.
-    private val bitmaps = arrayOfNulls<Bitmap>(3)
+    // Three buffers per quality tier: the one just published and the one before it may still be on screen, so only the third is written.
+    // Dua tier (ringan saat main/scrub, tajam saat diam) punya buffer sendiri supaya tidak alokasi ulang tiap pindah tier.
+    private val bitmapsLo = arrayOfNulls<Bitmap>(3)
+    private val bitmapsHi = arrayOfNulls<Bitmap>(3)
     private var publishedIdx = -1
     private var previousIdx = -1
     private var lastFrameIndex = Long.MIN_VALUE
@@ -117,7 +121,18 @@ class PreviewEngine(
         seekPos = t
         if (playing) restartClock(t)
         _state.update { it.copy(positionUs = t) }
+        lastScrubNano = System.nanoTime()
         requestRender()
+        scheduleSettle()
+    }
+
+    /** Beberapa saat setelah scrub berhenti, render ulang frame dengan resolusi penuh. */
+    private fun scheduleSettle() {
+        settleJob?.cancel()
+        settleJob = scope.launch(Dispatchers.Default + SafeHandler) {
+            delay(SETTLE_MS + 30L)
+            if (!playing) requestRender()
+        }
     }
 
     fun play() {
@@ -144,6 +159,7 @@ class PreviewEngine(
         ticker?.cancel()
         synchronized(audioLock) { audioOut.stop() }
         seekPos = t.coerceIn(0L, project.durationUs)
+        lastScrubNano = 0L
         _state.update { it.copy(isPlaying = false, positionUs = seekPos) }
         requestRender()
     }
@@ -254,7 +270,7 @@ class PreviewEngine(
         renderer?.release()
         sources?.close()
         val resolver = UriResolver.forProject(context, p.id)
-        val s = MediaSources(context, profile.isLowEnd, resolver)
+        val s = MediaSources(context, profile.isLowEnd, resolver, ProxyStore(context, p.id))
         sources = s
         renderer = FrameRenderer(context, s, BitmapPool(profile.bitmapPoolBytes), resolver)
         resourcesProjectId = p.id
@@ -286,9 +302,13 @@ class PreviewEngine(
         if (playing && !dirty && frameIndex == lastFrameIndex) return
         dirty = false
         lastFrameIndex = frameIndex
-        val scale = minOf(1f, profile.previewMaxSide.toFloat() / max(canvas.width, canvas.height))
+        // Sedang main atau baru saja di-scrub: render ringan. Diam: render tajam.
+        val interactive = playing || (System.nanoTime() - lastScrubNano) < SETTLE_MS * 1_000_000L
+        val side = if (interactive) profile.interactiveMaxSide else profile.previewMaxSide
+        val scale = minOf(1f, side.toFloat() / max(canvas.width, canvas.height))
         val bw = max(2, (canvas.width * scale).roundToInt())
         val bh = max(2, (canvas.height * scale).roundToInt())
+        val bitmaps = if (interactive) bitmapsLo else bitmapsHi
         var idx = 0
         while (idx == publishedIdx || idx == previousIdx) idx++
         var bmp = bitmaps[idx]
@@ -303,5 +323,10 @@ class PreviewEngine(
         version++
         _frame.value = FrameImage(bmp, version, t)
         if (playing) _state.update { it.copy(positionUs = t) }
+    }
+
+    private companion object {
+        /** Lama menunggu setelah scrub terakhir sebelum frame dirender tajam. */
+        const val SETTLE_MS = 160L
     }
 }

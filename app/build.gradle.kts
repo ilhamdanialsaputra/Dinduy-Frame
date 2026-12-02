@@ -6,7 +6,8 @@ plugins {
 }
 
 // Signing follows Dinduy Notes: only the developer's CI provides the key (env KS_FILE, KS_PASS, KS_ALIAS, KEY_PASS).
-// Without it, debug builds use the default debug key and release builds are unsigned.
+// Tanpa key itu, debug DAN release sama-sama pakai debug key bawaan, jadi APK release (yang jauh lebih cepat dari debug)
+// tetap bisa dipasang langsung di HP.
 val ksFile: String? = System.getenv("KS_FILE")
 
 android {
@@ -17,9 +18,11 @@ android {
         applicationId = "app.dinduy.frame"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // ONNX Runtime membawa library native per-ABI. HP modern = arm64, jadi cukup satu ABI (APK jauh lebih kecil).
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     dependenciesInfo {
@@ -43,7 +46,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (ksFile != null) signingConfig = signingConfigs.getByName("ci")
+            signingConfig = if (ksFile != null) signingConfigs.getByName("ci") else signingConfigs.getByName("debug")
         }
         debug {
             // Same key as release so any APK can update any other APK (when the CI key is present).

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -43,6 +44,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.dinduy.frame.engine.ProjectMeta
 import app.dinduy.frame.ui.ExpressiveIconButton
+import app.dinduy.frame.ui.LottieHero
+import app.dinduy.frame.ui.LottieRes
 import app.dinduy.frame.ui.PillButton
 import app.dinduy.frame.ui.PillTone
 import app.dinduy.frame.ui.R as UiR
@@ -102,7 +105,8 @@ internal fun ProjectsTab(vm: ProjectsViewModel, ui: ProjectsUi, state: LazyGridS
 
 @Composable
 private fun EmptyState(onNew: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LottieHero(LottieRes.Empty, Modifier.size(220.dp))
         Text(stringResource(UiR.string.projects_empty_title), style = MaterialTheme.typography.headlineSmall)
         Text(stringResource(UiR.string.projects_empty_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp))
         PillButton(stringResource(UiR.string.action_new_project), onNew, tone = PillTone.FILLED, icon = Icons.Rounded.Add)

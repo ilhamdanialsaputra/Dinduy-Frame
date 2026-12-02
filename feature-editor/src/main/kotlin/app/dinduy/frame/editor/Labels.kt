@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import app.dinduy.frame.model.BlendMode
 import app.dinduy.frame.model.CanvasPreset
 import app.dinduy.frame.model.EffectKind
+import app.dinduy.frame.model.TransitionKind
 import app.dinduy.frame.model.MotionStyle
 import app.dinduy.frame.model.QuickAnimation
 import app.dinduy.frame.model.ShapeKind
@@ -23,6 +24,24 @@ import app.dinduy.frame.ui.R as UiR
     EffectKind.BRIGHTNESS -> UiR.string.fx_brightness; EffectKind.CONTRAST -> UiR.string.fx_contrast; EffectKind.SATURATION -> UiR.string.fx_saturation
     EffectKind.HUE -> UiR.string.fx_hue; EffectKind.BLUR -> UiR.string.fx_blur; EffectKind.VIGNETTE -> UiR.string.fx_vignette
     EffectKind.GRAYSCALE -> UiR.string.fx_grayscale; EffectKind.OPACITY_BOOST -> UiR.string.fx_fade
+    EffectKind.FILTER_VIVID -> UiR.string.fx_filter_vivid; EffectKind.FILTER_CINEMA -> UiR.string.fx_filter_cinema
+    EffectKind.FILTER_WARM -> UiR.string.fx_filter_warm; EffectKind.FILTER_COOL -> UiR.string.fx_filter_cool
+    EffectKind.FILTER_FADED -> UiR.string.fx_filter_faded; EffectKind.FILTER_NOIR -> UiR.string.fx_filter_noir
+    EffectKind.FILTER_SEPIA -> UiR.string.fx_filter_sepia; EffectKind.FILTER_SUNSET -> UiR.string.fx_filter_sunset
+    EffectKind.FILTER_MINT -> UiR.string.fx_filter_mint; EffectKind.FILTER_RETRO -> UiR.string.fx_filter_retro
+    EffectKind.FILTER_DREAM -> UiR.string.fx_filter_dream; EffectKind.FILTER_PUNCH -> UiR.string.fx_filter_punch
+}
+
+@StringRes fun transitionLabel(k: TransitionKind): Int = when (k) {
+    TransitionKind.FADE -> UiR.string.tr_fade; TransitionKind.DIP_TO_BLACK -> UiR.string.tr_dip_to_black
+    TransitionKind.WIPE_LEFT -> UiR.string.tr_wipe_left; TransitionKind.WIPE_RIGHT -> UiR.string.tr_wipe_right
+    TransitionKind.SLIDE_UP -> UiR.string.tr_slide_up; TransitionKind.SLIDE_DOWN -> UiR.string.tr_slide_down
+    TransitionKind.DIRECTIONAL_WIPE -> UiR.string.tr_directional_wipe; TransitionKind.CROSSWARP -> UiR.string.tr_crosswarp
+    TransitionKind.CIRCLE_OPEN -> UiR.string.tr_circle_open; TransitionKind.RADIAL -> UiR.string.tr_radial
+    TransitionKind.SIMPLE_ZOOM -> UiR.string.tr_simple_zoom; TransitionKind.CROSS_ZOOM -> UiR.string.tr_cross_zoom
+    TransitionKind.DREAMY -> UiR.string.tr_dreamy; TransitionKind.RIPPLE -> UiR.string.tr_ripple
+    TransitionKind.PIXELIZE -> UiR.string.tr_pixelize; TransitionKind.POLKA_DOTS -> UiR.string.tr_polka_dots
+    TransitionKind.LINEAR_BLUR -> UiR.string.tr_linear_blur; TransitionKind.GLITCH -> UiR.string.tr_glitch
 }
 
 /** Slider range, default and display scale for an effect. */
@@ -31,6 +50,7 @@ fun effectRange(k: EffectKind): ClosedFloatingPointRange<Float> = when (k) {
     EffectKind.HUE -> -180f..180f
     EffectKind.BLUR -> 0f..60f
     EffectKind.VIGNETTE, EffectKind.GRAYSCALE -> 0f..1f
+    else -> 0f..1f // filter preset: intensitas
 }
 
 fun effectDefault(k: EffectKind): Float = when (k) {
@@ -38,7 +58,8 @@ fun effectDefault(k: EffectKind): Float = when (k) {
     EffectKind.VIGNETTE -> 0.5f
     EffectKind.GRAYSCALE -> 1f
     EffectKind.HUE -> 30f
-    else -> 0.2f
+    EffectKind.BRIGHTNESS, EffectKind.CONTRAST, EffectKind.SATURATION, EffectKind.OPACITY_BOOST -> 0.2f
+    else -> 1f
 }
 
 @StringRes fun shapeLabel(k: ShapeKind): Int = when (k) {

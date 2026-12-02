@@ -8,10 +8,16 @@
 -keepclasseswithmembers class app.dinduy.frame.** { kotlinx.serialization.KSerializer serializer(...); }
 -keep class app.dinduy.frame.model.** { *; }
 
-# Media3 (Transformer + Effects use reflection for codecs/effects factories) and graphics-shapes.
--keep class androidx.media3.** { *; }
+# Media3 membawa consumer-rules sendiri; tidak perlu keep seluruh paket (itu bikin R8 tidak bisa mengecilkan APK).
 -dontwarn androidx.media3.**
 -keep class androidx.graphics.shapes.** { *; }
+
+# ONNX Runtime dipanggil dari JNI lewat nama kelas/metode.
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
+
+# Lottie membaca JSON lewat refleksi ringan; consumer rules bawaan sudah cukup, ini hanya jaring pengaman.
+-dontwarn com.airbnb.lottie.**
 
 # Guava and annotation processors referenced by Media3.
 -dontwarn com.google.common.**

@@ -4,6 +4,9 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -33,41 +36,45 @@ val LocalLeftHanded = compositionLocalOf { false }
 /** True when the active scheme is dark, for drawing code that needs to pick light or dark ink. */
 val LocalIsDark = compositionLocalOf { true }
 
-// Clipa palette (blue-slate seed 415f91). Used when dynamic color is off or unavailable, and always in the editor.
+// Palet "Dinduy Electric": indigo-violet vivid (seed hue 300) dengan tertiary magenta. Dibuat dengan peta tone Material 3
+// (primary T40/T80, container T90/T30, surface netral T98/T6) supaya kontras tetap aman. Dipakai saat warna dinamis mati,
+// dan selalu di editor.
 private val BrandLight = lightColorScheme(
-    primary = Color(0xFF415F91), onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFD6E3FF), onPrimaryContainer = Color(0xFF284777),
-    secondary = Color(0xFF565F71), onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFDAE2F9), onSecondaryContainer = Color(0xFF3E4759),
-    tertiary = Color(0xFF705575), onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFAD8FD), onTertiaryContainer = Color(0xFF573E5C),
-    background = Color(0xFFF9F9FF), onBackground = Color(0xFF191C20),
-    surface = Color(0xFFF9F9FF), onSurface = Color(0xFF191C20),
-    surfaceVariant = Color(0xFFE0E2EC), onSurfaceVariant = Color(0xFF44474E),
-    outline = Color(0xFF74777F), outlineVariant = Color(0xFFC4C6D0),
-    error = Color(0xFFBA1A1A), onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF93000A),
-    inverseSurface = Color(0xFF2E3036), inverseOnSurface = Color(0xFFF0F0F7), inversePrimary = Color(0xFFAAC7FF),
-    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF3F3FA),
-    surfaceContainer = Color(0xFFEDEDF4), surfaceContainerHigh = Color(0xFFE7E8EE), surfaceContainerHighest = Color(0xFFE2E2E9),
+    primary = Color(0xFF4B4DCF), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE6DEFE), onPrimaryContainer = Color(0xFF011257),
+    secondary = Color(0xFF6D567A), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFF2DAFF), onSecondaryContainer = Color(0xFF261333),
+    tertiary = Color(0xFFB02064), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFFD9E4), onTertiaryContainer = Color(0xFF3E001E),
+    error = Color(0xFFBE0131), onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFDDAD8), onErrorContainer = Color(0xFF400004),
+    background = Color(0xFFFAF8FE), onBackground = Color(0xFF1C1B20),
+    surface = Color(0xFFFAF8FE), onSurface = Color(0xFF1C1B20),
+    surfaceVariant = Color(0xFFE4E0F1), onSurfaceVariant = Color(0xFF484553),
+    outline = Color(0xFF797584), outlineVariant = Color(0xFFC8C4D5),
+    inverseSurface = Color(0xFF313035), inverseOnSurface = Color(0xFFF2F0F7),
+    inversePrimary = Color(0xFFCBBEFF), surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF4F2FA), surfaceContainer = Color(0xFFEFEDF4),
+    surfaceContainerHigh = Color(0xFFE9E7EF), surfaceContainerHighest = Color(0xFFE3E1E9),
 )
 
 private val BrandDark = darkColorScheme(
-    primary = Color(0xFFAAC7FF), onPrimary = Color(0xFF0A305F),
-    primaryContainer = Color(0xFF284777), onPrimaryContainer = Color(0xFFD6E3FF),
-    secondary = Color(0xFFBEC6DC), onSecondary = Color(0xFF283141),
-    secondaryContainer = Color(0xFF3E4759), onSecondaryContainer = Color(0xFFDAE2F9),
-    tertiary = Color(0xFFDDBCE0), onTertiary = Color(0xFF3F2844),
-    tertiaryContainer = Color(0xFF573E5C), onTertiaryContainer = Color(0xFFFAD8FD),
-    background = Color(0xFF111318), onBackground = Color(0xFFE2E2E9),
-    surface = Color(0xFF111318), onSurface = Color(0xFFE2E2E9),
-    surfaceVariant = Color(0xFF44474E), onSurfaceVariant = Color(0xFFC4C6D0),
-    outline = Color(0xFF8E9099), outlineVariant = Color(0xFF44474E),
-    error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
-    inverseSurface = Color(0xFFE2E2E9), inverseOnSurface = Color(0xFF2E3036), inversePrimary = Color(0xFF415F91),
-    surfaceContainerLowest = Color(0xFF0C0E13), surfaceContainerLow = Color(0xFF191C20),
-    surfaceContainer = Color(0xFF1D2024), surfaceContainerHigh = Color(0xFF282A2F), surfaceContainerHighest = Color(0xFF33353A),
+    primary = Color(0xFFCBBEFF), onPrimary = Color(0xFF032289),
+    primaryContainer = Color(0xFF2536B3), onPrimaryContainer = Color(0xFFE6DEFE),
+    secondary = Color(0xFFD8BDE6), onSecondary = Color(0xFF3D2849),
+    secondaryContainer = Color(0xFF543E61), onSecondaryContainer = Color(0xFFF2DAFF),
+    tertiary = Color(0xFFFFB0CA), onTertiary = Color(0xFF640134),
+    tertiaryContainer = Color(0xFF8D014B), onTertiaryContainer = Color(0xFFFFD9E4),
+    error = Color(0xFFFFB3B0), onError = Color(0xFF670116),
+    errorContainer = Color(0xFF920123), onErrorContainer = Color(0xFFFDDAD8),
+    background = Color(0xFF141218), onBackground = Color(0xFFE3E1E9),
+    surface = Color(0xFF141218), onSurface = Color(0xFFE3E1E9),
+    surfaceVariant = Color(0xFF484553), onSurfaceVariant = Color(0xFFC8C4D5),
+    outline = Color(0xFF928F9E), outlineVariant = Color(0xFF484553),
+    inverseSurface = Color(0xFFE3E1E9), inverseOnSurface = Color(0xFF313035),
+    inversePrimary = Color(0xFF4B4DCF), surfaceContainerLowest = Color(0xFF0F0D14),
+    surfaceContainerLow = Color(0xFF1C1B20), surfaceContainer = Color(0xFF201F24),
+    surfaceContainerHigh = Color(0xFF2A292F), surfaceContainerHighest = Color(0xFF35343A),
 )
 
 /** The one color every video editor needs: a "keyframe yellow" for Motion point diamonds, readable on the dark editor. */
@@ -84,8 +91,8 @@ private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
     small = RoundedCornerShape(8.dp),
     medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 /**
@@ -98,7 +105,7 @@ internal fun rememberTypography(): Typography {
     return remember(context) {
         val assets = context.assets
         fun family(rounded: Boolean) = FontFamily(
-            listOf(400, 500, 600, 700, 800).map { w ->
+            listOf(400, 600, 700).map { w ->
                 Font(
                     path = "fonts/google_sans_flex.ttf", assetManager = assets, weight = FontWeight(w),
                     variationSettings = FontVariation.Settings(
@@ -122,6 +129,7 @@ internal fun rememberTypography(): Typography {
 }
 
 /** App theme: Material 3 (expressive look, spring motion from FrameMotion) with Material You dynamic color (Android 12+), light, dark and AMOLED modes. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DinduyFrameTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
@@ -142,8 +150,9 @@ fun DinduyFrameTheme(
     }
     val scheme = if (mode == ThemeMode.AMOLED) amoled(base) else base
     CompositionLocalProvider(LocalLeftHanded provides leftHanded, LocalIsDark provides dark) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = scheme,
+            motionScheme = MotionScheme.expressive(),
             shapes = AppShapes,
             typography = rememberTypography(),
             content = content,
@@ -155,11 +164,13 @@ fun DinduyFrameTheme(
  * The editor is always dark, like Clipa and CapCut: footage looks right on a dark surround whatever the app theme is.
  * Wrap the editor in this; everything inside (sheets, sliders, dialogs) picks up the dark Clipa scheme.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ClipaEditorTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalIsDark provides true) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = BrandDark,
+            motionScheme = MotionScheme.expressive(),
             shapes = AppShapes,
             typography = rememberTypography(),
             content = content,

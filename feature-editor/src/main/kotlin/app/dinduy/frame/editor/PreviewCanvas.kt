@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import app.dinduy.frame.engine.FrameImage
 import app.dinduy.frame.engine.PreviewState
 import app.dinduy.frame.engine.SettingsValues

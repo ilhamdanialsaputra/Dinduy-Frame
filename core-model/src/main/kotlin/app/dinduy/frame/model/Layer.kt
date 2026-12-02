@@ -76,6 +76,9 @@ data class Layer(
     val locked: Boolean = false,
     val hidden: Boolean = false,
     val solo: Boolean = false,
+    /** Transisi saat layer muncul / menghilang (opsional). Diletakkan paling akhir supaya pemanggil posisional lama tetap valid. */
+    val transitionIn: TransitionSpec? = null,
+    val transitionOut: TransitionSpec? = null,
 ) {
     val endUs: TimeUs get() = startUs + durationUs
 

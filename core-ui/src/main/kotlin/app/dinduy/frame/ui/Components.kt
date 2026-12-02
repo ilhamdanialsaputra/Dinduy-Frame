@@ -58,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -67,6 +68,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -96,9 +98,14 @@ fun animatedShapeTo(target: RoundedPolygon): Shape {
             progress.animateTo(1f, FrameMotion.spatialFast())
         }
     }
-    val morph = remember(from, to) { Morph(from, to) }
+    val morph = remember(from, to) { morphOf(from, to) }
     return MorphShape(morph, progress.value)
 }
+
+// Menghitung Morph itu mahal (pencocokan fitur kurva); bentuk-bentuk UI itu itu-itu saja, jadi di-cache. Hanya dipakai di main thread.
+private val morphCache = HashMap<Pair<RoundedPolygon, RoundedPolygon>, Morph>()
+
+private fun morphOf(a: RoundedPolygon, b: RoundedPolygon): Morph = morphCache.getOrPut(a to b) { Morph(a, b) }
 
 /**
  * Round icon button that morphs to a rounded square while pressed or selected (Expressive).
@@ -498,27 +505,11 @@ fun WavyProgress(progress: Float, modifier: Modifier = Modifier, active: Boolean
     }
 }
 
-/** Loading indicator: a shape that keeps morphing through the shape vocabulary while it spins. */
+/** Loading indicator Material 3 Expressive asli: bentuk yang terus berubah (morph) sambil berputar. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoadingBlob(modifier: Modifier = Modifier, size: Dp = 48.dp) {
-    val cs = MaterialTheme.colorScheme
-    val cycle = FrameShapes.LoadingCycle
-    var index by remember { mutableIntStateOf(0) }
-    var rotation by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        var last = 0L
-        while (true) {
-            androidx.compose.runtime.withFrameNanos { t ->
-                if (last != 0L) rotation = (rotation + (t - last) / 1_000_000_000f * 120f) % 360f
-                last = t
-            }
-        }
-    }
-    LaunchedEffect(Unit) {
-        while (true) { kotlinx.coroutines.delay(650); index = (index + 1) % cycle.size }
-    }
-    val shape = animatedShapeTo(cycle[index])
-    Box(modifier.size(size).rotate(rotation).clip(shape).background(cs.primary))
+    androidx.compose.material3.LoadingIndicator(modifier = modifier.size(size), color = MaterialTheme.colorScheme.primary)
 }
 
 /**
@@ -606,9 +597,12 @@ fun ToolbarItem(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.width(56.dp).height(32.dp), contentAlignment = Alignment.Center) {
+            // Indikator tumbuh dari tengah lewat graphicsLayer (tanpa relayout tiap frame animasi).
             Box(
-                Modifier.width((56 * grow).dp).height(32.dp).clip(RoundedCornerShape(16.dp))
-                    .background(cs.secondaryContainer.copy(alpha = grow)),
+                Modifier.width(56.dp).height(32.dp)
+                    .graphicsLayer { scaleX = grow; alpha = grow }
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cs.secondaryContainer),
             )
             Icon(icon, null, tint = (if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant).copy(alpha = alpha), modifier = Modifier.size(24.dp))
         }

@@ -17,6 +17,7 @@ import app.dinduy.frame.model.LayerContent
 import app.dinduy.frame.model.RenderItem
 import app.dinduy.frame.model.ResolvedContent
 import app.dinduy.frame.model.ResolvedFill
+import app.dinduy.frame.model.ResolvedTransition
 import app.dinduy.frame.model.ShapeKind
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -73,6 +74,10 @@ class FrameRenderer(
             drawAdjustment(canvas, target, item, total, w, h, opacity, scale)
             return
         }
+        item.transition?.let { tr ->
+            drawWithTransition(canvas, target, item, tr, scale, mediaDetail)
+            return
+        }
         val v = FloatArray(9)
         total.getValues(v)
         val sx = hypot(v[Matrix.MSCALE_X], v[Matrix.MSKEW_Y])
@@ -80,12 +85,23 @@ class FrameRenderer(
         val maxSide = (max(w * sx, h * sy) * mediaDetail).toInt().coerceIn(64, 4096)
 
         val visualEffects = effects.hasVisualEffects(item.effects)
-        val direct = opacity >= 0.998f && item.blendMode == FrameBlend.NORMAL && !visualEffects
+        // Efek yang hanya matriks warna (filter, kecerahan, dst) digambar lewat satu saveLayer berfilter: jauh lebih murah
+        // daripada menyalin layer ke bitmap lalu memprosesnya lagi.
+        val colorOnly = visualEffects && effects.isColorOnly(item.effects)
+        val direct = opacity >= 0.998f && item.blendMode == FrameBlend.NORMAL && (!visualEffects || colorOnly)
         if (direct) {
             canvas.save()
             canvas.concat(total)
             clipCrop(canvas, item, w, h)
-            drawContent(canvas, item, w, h, maxSide)
+            val cf = if (colorOnly) effects.colorFilterOf(item.effects) else null
+            if (cf != null) {
+                val layerPaint = Paint().apply { colorFilter = cf }
+                canvas.saveLayer(RectF(0f, 0f, w, h), layerPaint)
+                drawContent(canvas, item, w, h, maxSide)
+                canvas.restore()
+            } else {
+                drawContent(canvas, item, w, h, maxSide)
+            }
             canvas.restore()
             return
         }
@@ -113,6 +129,27 @@ class FrameRenderer(
         }
         canvas.drawBitmap(layer, left.toFloat(), top.toFloat(), paint)
         pool.release(layer)
+    }
+
+    private var gl: GlTransitions? = null
+
+    /**
+     * Transisi masuk/keluar: gambar di bawah layer ("before") dan hasil setelah layer digambar normal dicampur di GPU
+     * lewat shader GL Transitions. Kalau GL tidak tersedia, jatuh ke crossfade biasa.
+     */
+    private fun drawWithTransition(canvas: Canvas, target: Bitmap, item: RenderItem, tr: ResolvedTransition, scale: Float, mediaDetail: Float) {
+        val before = pool.obtain(target.width, target.height)
+        Canvas(before).drawBitmap(target, 0f, 0f, null)
+        drawItem(canvas, target, item.copy(transition = null), scale, mediaDetail)
+        val from = if (tr.outgoing) target else before
+        val to = if (tr.outgoing) before else target
+        val g = gl ?: GlTransitions().also { gl = it }
+        if (!g.run(from, to, target, tr.kind, tr.progress)) {
+            val a = if (tr.outgoing) tr.progress else 1f - tr.progress
+            val p = Paint().apply { alpha = (a * 255f).toInt().coerceIn(0, 255) }
+            canvas.drawBitmap(before, 0f, 0f, p)
+        }
+        pool.release(before)
     }
 
     private fun drawAdjustment(canvas: Canvas, target: Bitmap, item: RenderItem, total: Matrix, w: Float, h: Float, opacity: Float, scale: Float) {
@@ -165,8 +202,8 @@ class FrameRenderer(
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
         when (content) {
             is LayerContent.Video -> {
-                val bmp = sources.videoFrame(content, item.sourceTimeUs, maxSide)
-                if (bmp == null) placeholder(canvas, w, h) else drawFit(canvas, bmp, content.rotationDeg, w, h, paint)
+                val frame = sources.videoFrameRotated(content, item.sourceTimeUs, maxSide)
+                if (frame == null) placeholder(canvas, w, h) else drawFit(canvas, frame.bitmap, frame.rotationDeg, w, h, paint)
             }
             is LayerContent.Image -> {
                 val bmp = sources.image(content.uri, maxSide)
@@ -244,7 +281,11 @@ class FrameRenderer(
     }
 
     /** Releases pooled bitmaps. */
-    fun release() = pool.clear()
+    fun release() {
+        gl?.close()
+        gl = null
+        pool.clear()
+    }
 
     /** Trims memory in response to the system asking for it. */
     fun trimMemory(aggressive: Boolean) {

@@ -20,6 +20,8 @@ class MediaSources(
     private val context: Context,
     performanceMode: Boolean = false,
     private val resolver: UriResolver = UriResolver.Identity,
+    /** Hanya preview yang memberi ini; export selalu memakai file asli. */
+    private val proxies: ProxyStore? = null,
 ) : Closeable {
     private val maxDecoders = if (performanceMode) 2 else 3
     private val decoders = object : LinkedHashMap<String, VideoFrameDecoder>(4, 0.75f, true) {
@@ -42,7 +44,31 @@ class MediaSources(
      * surfaces, HDR or odd profiles) the slower but very compatible MediaMetadataRetriever path takes over, so a video
      * never turns into a crash or a permanent grey box.
      */
-    fun videoFrame(content: LayerContent.Video, sourceUs: Long, maxSide: Int): Bitmap? {
+    fun videoFrame(content: LayerContent.Video, sourceUs: Long, maxSide: Int): Bitmap? = videoFrameRotated(content, sourceUs, maxSide)?.bitmap
+
+    /** Frame video beserta rotasi yang harus dipakai untuk menggambarnya (proxy punya rotasinya sendiri). */
+    class DecodedFrame(val bitmap: Bitmap, val rotationDeg: Int)
+
+    fun videoFrameRotated(content: LayerContent.Video, sourceUs: Long, maxSide: Int): DecodedFrame? {
+        val proxy = proxies?.lookup(content.uri)
+        if (proxy != null) {
+            val pd = try {
+                decoders.getOrPut("proxy:" + content.uri) { VideoFrameDecoder(context, Uri.fromFile(proxy.file)) }
+            } catch (e: Throwable) {
+                FrameLog.w("video", "proxy decoder creation failed", e)
+                null
+            }
+            if (pd != null && pd.isUsable) {
+                val pf = try { pd.frameAt(sourceUs, maxSide) } catch (e: Throwable) { FrameLog.w("video", "proxy decode failed", e); null }
+                if (pf != null) return DecodedFrame(pf, proxy.rotationDeg)
+            }
+            // Proxy bermasalah: jatuh ke video asli di bawah.
+        }
+        val original = originalFrame(content, sourceUs, maxSide) ?: return null
+        return DecodedFrame(original, content.rotationDeg)
+    }
+
+    private fun originalFrame(content: LayerContent.Video, sourceUs: Long, maxSide: Int): Bitmap? {
         val d = try {
             decoders.getOrPut(content.uri) { VideoFrameDecoder(context, resolver.resolve(content.uri)) }
         } catch (e: Throwable) {

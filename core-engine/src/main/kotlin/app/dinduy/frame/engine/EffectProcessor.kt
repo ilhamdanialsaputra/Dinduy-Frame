@@ -33,6 +33,13 @@ class EffectProcessor(private val pool: BitmapPool) {
 
     fun hasVisualEffects(effects: List<ResolvedEffect>) = effects.any { isActive(it) }
 
+    /** True kalau semua efek aktif hanya berupa matriks warna (tanpa blur / vignette), jadi bisa digambar lewat satu saveLayer murah. */
+    fun isColorOnly(effects: List<ResolvedEffect>) =
+        effects.none { isActive(it) && (it.kind == EffectKind.BLUR || it.kind == EffectKind.VIGNETTE) }
+
+    /** Filter warna gabungan dari semua efek warna aktif (null kalau tidak ada). */
+    fun colorFilterOf(effects: List<ResolvedEffect>): ColorMatrixColorFilter? = colorFilter(effects)
+
     /** Alpha multiplier contributed by OPACITY_BOOST effects. */
     fun alphaFactor(effects: List<ResolvedEffect>): Float {
         var f = 1f
@@ -101,7 +108,10 @@ class EffectProcessor(private val pool: BitmapPool) {
                     m.postConcat(hueMatrix(e.amount))
                     any = true
                 }
-                else -> Unit
+                else -> if (e.kind.isFilter) {
+                    m.postConcat(FilterPresets.matrix(e.kind, e.amount))
+                    any = true
+                }
             }
         }
         return if (any) ColorMatrixColorFilter(m) else null

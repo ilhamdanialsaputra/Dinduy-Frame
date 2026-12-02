@@ -28,6 +28,12 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.documentfile)
     implementation(libs.kotlinx.coroutines.android)
+    // Media3 Transformer: dipakai untuk membuat proxy ringan (preview mulus). Export tetap lewat Mp4Encoder sendiri.
+    implementation(libs.media3.common)
+    implementation(libs.media3.effect)
+    implementation(libs.media3.transformer)
+    // ONNX Runtime: AI offline (hapus latar). Hanya arm64 supaya APK tidak gemuk.
+    implementation(libs.onnxruntime.android)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.test.ext.junit)

@@ -155,7 +155,16 @@ enum class BlendMode {
 }
 
 @Serializable
-enum class EffectKind { BRIGHTNESS, CONTRAST, SATURATION, HUE, BLUR, VIGNETTE, GRAYSCALE, OPACITY_BOOST }
+enum class EffectKind {
+    BRIGHTNESS, CONTRAST, SATURATION, HUE, BLUR, VIGNETTE, GRAYSCALE, OPACITY_BOOST,
+
+    // Filter preset ala CapCut. [EffectInstance.amount] = intensitas 0..1 (0 = asli, 1 = penuh). Matriks warnanya ada di core-engine (FilterPresets).
+    FILTER_VIVID, FILTER_CINEMA, FILTER_WARM, FILTER_COOL, FILTER_FADED, FILTER_NOIR,
+    FILTER_SEPIA, FILTER_SUNSET, FILTER_MINT, FILTER_RETRO, FILTER_DREAM, FILTER_PUNCH;
+
+    /** True untuk filter preset (bukan efek satu-parameter biasa). */
+    val isFilter: Boolean get() = name.startsWith("FILTER_")
+}
 
 /** A simple one-parameter effect. [amount] meaning depends on [kind] (documented in the effect catalog). */
 @Serializable

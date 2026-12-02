@@ -9,9 +9,14 @@ enum class PerformanceMode { AUTO, LOW, NORMAL }
 
 data class PerformanceProfile(
     val isLowEnd: Boolean,
-    /** Longest side of the preview bitmap in pixels. */
+    /** Longest side of the preview bitmap in pixels when the picture is at rest (paused). */
     val previewMaxSide: Int,
     val bitmapPoolBytes: Long,
+    /**
+     * Longest side while playing or scrubbing. Lebih kecil = jauh lebih ringan (piksel yang dihitung dan di-upload ke GPU
+     * turun drastis). Begitu diam, frame dirender ulang tajam di [previewMaxSide]. Sama seperti "preview quality" di CapCut.
+     */
+    val interactiveMaxSide: Int = previewMaxSide,
 ) {
     companion object {
         /** Detects capability and applies the user's [mode] override. */
@@ -21,8 +26,8 @@ data class PerformanceProfile(
                 PerformanceMode.NORMAL -> false
                 PerformanceMode.AUTO -> detectLowEnd(context)
             }
-            return if (low) PerformanceProfile(true, 540, 16L * 1024 * 1024)
-            else PerformanceProfile(false, 1080, 48L * 1024 * 1024)
+            return if (low) PerformanceProfile(true, 720, 16L * 1024 * 1024, interactiveMaxSide = 400)
+            else PerformanceProfile(false, 1080, 48L * 1024 * 1024, interactiveMaxSide = 600)
         }
 
         fun detectLowEnd(context: Context): Boolean {

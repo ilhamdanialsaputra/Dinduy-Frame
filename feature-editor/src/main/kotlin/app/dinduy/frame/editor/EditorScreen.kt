@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -59,6 +60,8 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Loop
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoFilter
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Redo
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
@@ -222,6 +225,7 @@ private fun EditorContent(
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris -> vm.importMedia(uris) }
     val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.importMedia(uris) }
     val pickAnything = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.importMedia(uris) }
+    val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.importAiModel(uri) }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) vm.startVoiceOver() }
 
     val actions = remember(vm) { vm.timelineActions }
@@ -247,13 +251,13 @@ private fun EditorContent(
                 if (ui.recordMotion.active) RecordBanner(onStop = vm::stopRecordMotion, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
                 if (ui.voiceRecording) VoiceBanner(ui.voiceLevel, onStop = vm::stopVoiceOver, onCancel = vm::cancelVoiceOver, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
                 // Only shown once you have zoomed or panned the canvas.
-                AnimatedVisibility(
+                this@Column.AnimatedVisibility(
                     ui.canvasZoom != 1f, Modifier.align(Alignment.TopStart).padding(12.dp),
                     enter = fadeIn(FrameMotion.effects()) + scaleIn(FrameMotion.spatial()), exit = fadeOut(FrameMotion.effects()) + scaleOut(FrameMotion.spatial()),
                 ) { PillButton(stringResource(UiR.string.action_fit_view), vm::resetCanvasView, icon = Icons.Rounded.OpenWith, tone = PillTone.TONAL) }
                 // Smart suggestion, one at a time.
                 val sug = ui.suggestion
-                AnimatedVisibility(
+                this@Column.AnimatedVisibility(
                     sug != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
                     enter = fadeIn(FrameMotion.effects()) + slideInVertically(FrameMotion.spatial()) { it }, exit = fadeOut(FrameMotion.effects()),
                 ) {
@@ -306,6 +310,7 @@ private fun EditorContent(
                     onPickAudio = { pickAudio.launch(arrayOf("audio/*")) },
                     onPickAny = { pickAnything.launch(arrayOf("video/*", "image/*", "audio/*")) },
                     onAddText = { showAddText = true },
+                    onImportModel = { vm.toast(UiR.string.ai_model_missing); pickModel.launch(arrayOf("*/*")) },
                     onRecordVoice = {
                         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startVoiceOver()
                         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -398,7 +403,9 @@ private fun KeyframeBar(
         layer != null && !ui.multiSelect, enter = fadeIn(FrameMotion.effects()) + slideInVertically(FrameMotion.spatial()) { it / 2 }, exit = fadeOut(FrameMotion.effects()),
     ) {
         if (layer == null) return@AnimatedVisibility
-        val status = vm.standardKeyStatus(pv.value.positionUs)
+        // Dihitung lewat derivedStateOf: bar ini hanya recompose saat HASILNYA berubah, bukan tiap frame saat playback.
+        val status by remember(layer, project) { derivedStateOf { vm.standardKeyStatus(pv.value.positionUs) } }
+        val hasGap by remember(layer, project) { derivedStateOf { vm.hasSegmentAtPlayhead(pv.value.positionUs) } }
         val count = remember(layer) { LayerProperties.tracks(layer).sumOf { it.keyframes.size } }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ExpressiveIconButton(Icons.Rounded.NavigateBefore, stringResource(UiR.string.cd_prev_motion_point), { vm.seekToKeyframe(false) }, size = 40.dp)
@@ -417,7 +424,6 @@ private fun KeyframeBar(
             ExpressiveIconButton(Icons.Rounded.NavigateNext, stringResource(UiR.string.cd_next_motion_point), { vm.seekToKeyframe(true) }, size = 40.dp)
             Box(Modifier.weight(1f))
             if (count > 0) Text(stringResource(UiR.string.kf_points_count, count), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-            val hasGap = vm.hasSegmentAtPlayhead(pv.value.positionUs)
             Row(
                 Modifier.clip(RoundedCornerShape(50)).background(if (ui.panel == Panel.CURVE) cs.primaryContainer else cs.surfaceContainerHigh)
                     .clickable(enabled = hasGap, role = Role.Button) { vm.openPanel(Panel.CURVE) }.height(40.dp).padding(horizontal = 12.dp),
@@ -454,8 +460,15 @@ private class Tool(val icon: ImageVector, val label: Int, val selected: Boolean 
 private fun BottomToolbar(vm: EditorViewModel, ui: EditorUiState, kind: LayerKind, layers: List<Layer>, onText: () -> Unit, onAudio: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     var more by remember { mutableStateOf(false) }
-    val tools = remember(kind, ui.panel, layers) { toolsFor(vm, ui, kind, onText, onAudio) }
-    Surface(Modifier.fillMaxWidth(), color = cs.surfaceContainer) {
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), color = cs.surfaceContainer, shape = RoundedCornerShape(28.dp),
+    ) {
+      androidx.compose.animation.AnimatedContent(
+        targetState = kind,
+        transitionSpec = { (fadeIn(FrameMotion.effects()) + slideInVertically(FrameMotion.spatial()) { it / 3 }) togetherWith fadeOut(FrameMotion.effects()) },
+        label = "toolbarSwap",
+      ) { kind ->
+        val tools = remember(kind, ui.panel, layers) { toolsFor(vm, ui, kind, onText, onAudio) }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             if (kind != LayerKind.NONE) ToolbarItem(Icons.Rounded.ArrowBack, stringResource(UiR.string.action_back), { vm.clearSelection() })
             for (t in tools) ToolbarItem(t.icon, stringResource(t.label), t.onClick, selected = t.selected)
@@ -471,6 +484,7 @@ private fun BottomToolbar(vm: EditorViewModel, ui: EditorUiState, kind: LayerKin
                 }
             }
         }
+      }
     }
 }
 
@@ -483,6 +497,8 @@ private fun toolsFor(vm: EditorViewModel, ui: EditorUiState, kind: LayerKind, on
     val motion = panel(Panel.MOTION, Icons.Rounded.AutoAwesome, UiR.string.tool_animate)
     val points = panel(Panel.KEYFRAME, Icons.Rounded.Timeline, UiR.string.tool_keyframe)
     val effects = panel(Panel.EFFECTS, Icons.Rounded.Tune, UiR.string.tool_effects)
+    val filters = panel(Panel.FILTERS, Icons.Rounded.PhotoFilter, UiR.string.tool_filters)
+    val transitions = panel(Panel.TRANSITIONS, Icons.Rounded.SwapHoriz, UiR.string.tool_transitions)
     return when (kind) {
         LayerKind.NONE -> listOf(
             panel(Panel.ADD, Icons.Rounded.Add, UiR.string.tool_add),
@@ -493,11 +509,11 @@ private fun toolsFor(vm: EditorViewModel, ui: EditorUiState, kind: LayerKind, on
             panel(Panel.LAYERS, Icons.Rounded.Layers, UiR.string.tool_layers),
             panel(Panel.PROJECT, Icons.Rounded.Settings, UiR.string.tool_project),
         )
-        LayerKind.VIDEO -> listOf(split, move, points, motion, panel(Panel.SPEED, Icons.Rounded.Speed, UiR.string.tool_speed), panel(Panel.AUDIO, Icons.Rounded.GraphicEq, UiR.string.tool_audio), effects, dup, del)
-        LayerKind.IMAGE, LayerKind.ANIMATED -> listOf(split, move, points, motion, effects, dup, del)
+        LayerKind.VIDEO -> listOf(split, move, points, motion, filters, transitions, panel(Panel.SPEED, Icons.Rounded.Speed, UiR.string.tool_speed), panel(Panel.AUDIO, Icons.Rounded.GraphicEq, UiR.string.tool_audio), effects, dup, del)
+        LayerKind.IMAGE, LayerKind.ANIMATED -> listOf(split, move, points, motion, filters, transitions, effects, dup, del)
         LayerKind.AUDIO -> listOf(split, panel(Panel.AUDIO, Icons.Rounded.GraphicEq, UiR.string.tool_audio), points, panel(Panel.SPEED, Icons.Rounded.Speed, UiR.string.tool_speed), dup, del)
-        LayerKind.TEXT -> listOf(panel(Panel.TEXT, Icons.Rounded.TextFields, UiR.string.tool_text), panel(Panel.STYLE, Icons.Rounded.Palette, UiR.string.tool_style), move, points, motion, effects, split, dup, del)
-        LayerKind.SHAPE -> listOf(panel(Panel.STYLE, Icons.Rounded.Palette, UiR.string.tool_style), move, points, motion, effects, split, dup, del)
+        LayerKind.TEXT -> listOf(panel(Panel.TEXT, Icons.Rounded.TextFields, UiR.string.tool_text), panel(Panel.STYLE, Icons.Rounded.Palette, UiR.string.tool_style), move, points, motion, transitions, effects, split, dup, del)
+        LayerKind.SHAPE -> listOf(panel(Panel.STYLE, Icons.Rounded.Palette, UiR.string.tool_style), move, points, motion, transitions, effects, split, dup, del)
         LayerKind.GROUP -> listOf(Tool(Icons.Rounded.CallSplit, UiR.string.tool_ungroup) { vm.ungroupSelection() }, move, points, motion, effects, split, dup, del)
         LayerKind.ADJUSTMENT -> listOf(effects, move, points, split, dup, del)
         LayerKind.MIXED -> listOf(Tool(Icons.Rounded.Folder, UiR.string.tool_group) { vm.groupSelection() }, move, dup, del)

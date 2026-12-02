@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import app.dinduy.frame.model.Layer
 import app.dinduy.frame.model.LayerContent
 import app.dinduy.frame.model.Marker
@@ -338,7 +339,7 @@ fun TimelineView(
                             if ((c.position - down.position).getDistance() > slop) return@withTimeoutOrNull "move"
                         }
                     }
-                    phase = waited ?: "long"
+                    phase = (waited as? String) ?: "long"
                     when (phase) {
                         "tap" -> {
                             if (clipRow != null) actionsState.onSelectLayer(clipRow.layer.id, multiState)

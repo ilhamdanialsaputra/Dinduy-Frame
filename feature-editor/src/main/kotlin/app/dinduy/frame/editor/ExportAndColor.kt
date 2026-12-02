@@ -1,4 +1,5 @@
 package app.dinduy.frame.editor
+import androidx.compose.foundation.gestures.detectDragGestures
 
 import android.graphics.Color as AColor
 import androidx.compose.foundation.Canvas
@@ -170,7 +171,7 @@ fun ColorPickerPanel(vm: EditorViewModel, ui: EditorUiState, project: Project, l
             Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(180.dp).clip(RoundedCornerShape(20.dp))
                 .pointerInput(target) {
                     var began = false
-                    androidx.compose.foundation.gestures.detectDragGestures(
+                    detectDragGestures(
                         onDragStart = { o -> vm.beginEdit("color"); began = true; sat = (o.x / size.width).coerceIn(0f, 1f); value = 1f - (o.y / size.height).coerceIn(0f, 1f); push() },
                         onDragEnd = { if (began) vm.endEdit(); began = false },
                         onDragCancel = { if (began) vm.endEdit(); began = false },
@@ -190,7 +191,7 @@ fun ColorPickerPanel(vm: EditorViewModel, ui: EditorUiState, project: Project, l
             Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth().height(32.dp).clip(RoundedCornerShape(16.dp))
                 .pointerInput(target) {
                     var began = false
-                    androidx.compose.foundation.gestures.detectDragGestures(
+                    detectDragGestures(
                         onDragStart = { o -> vm.beginEdit("color"); began = true; hue = (o.x / size.width).coerceIn(0f, 1f) * 360f; push() },
                         onDragEnd = { if (began) vm.endEdit(); began = false },
                         onDragCancel = { if (began) vm.endEdit(); began = false },

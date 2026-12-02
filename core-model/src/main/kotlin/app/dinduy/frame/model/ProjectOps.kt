@@ -251,13 +251,15 @@ object ProjectOps {
                 return if (pickLeft) l else r
             }
         })
-        var left = half(true).copy(durationUs = local)
+        // Transisi masuk tetap di potongan kiri, transisi keluar pindah ke potongan kanan (titik potong tidak bertransisi).
+        var left = half(true).copy(durationUs = local, transitionOut = null)
         val rightBase = half(false)
         var right = rightBase.copy(
             id = newId(),
             startUs = layer.startUs + local,
             durationUs = layer.durationUs - local,
             effects = rightBase.effects.map { it.copy(id = newId()) },
+            transitionIn = null,
         )
 
         val speed = layer.timeRemap.speed.coerceIn(Layer.MIN_SPEED, Layer.MAX_SPEED).toDouble()

@@ -28,6 +28,8 @@ data class RenderItem(
     val blendMode: BlendMode,
     val effects: List<ResolvedEffect>,
     val content: ResolvedContent,
+    /** Transisi masuk/keluar yang sedang berjalan untuk layer ini (null = tidak ada). */
+    val transition: ResolvedTransition? = null,
 )
 
 /** All items for one frame, ordered bottom to top. */
@@ -140,6 +142,7 @@ object FrameEvaluator {
             blendMode = blend,
             effects = effects,
             content = resolved,
+            transition = resolveTransition(layer, local),
         )
     }
 

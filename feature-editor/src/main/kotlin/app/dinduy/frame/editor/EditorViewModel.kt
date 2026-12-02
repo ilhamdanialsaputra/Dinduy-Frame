@@ -85,17 +85,17 @@ import kotlin.math.min
  * so one drag is one undo step.
  */
 class EditorViewModel(
-    private val app: Application,
+    private val appCtx: Application,
     private val saved: SavedStateHandle,
     val projectId: String,
     val settings: AppSettings,
-) : AndroidViewModel(app) {
+) : AndroidViewModel(appCtx) {
 
-    private val repo = ProjectRepository(app)
-    private val mediaStore = ProjectMediaStore(app)
-    private val probe = MediaProbe(app)
-    private val crash = CrashRecovery.get(app)
-    private val resolver = UriResolver.forProject(app, projectId)
+    private val repo = ProjectRepository(appCtx)
+    private val mediaStore = ProjectMediaStore(appCtx)
+    private val probe = MediaProbe(appCtx)
+    private val crash = CrashRecovery.get(appCtx)
+    private val resolver = UriResolver.forProject(appCtx, projectId)
 
     val history = ProjectHistory(Project(name = ""))
     private val _ui = MutableStateFlow(
@@ -117,7 +117,7 @@ class EditorViewModel(
     private var voiceJob: Job? = null
     private var voiceStartUs = 0L
     private var keyframeClip: app.dinduy.frame.model.KeyframeClip? = null
-    private val measurer by lazy { TextRenderer(FontProvider(app, resolver)) }
+    private val measurer by lazy { TextRenderer(FontProvider(appCtx, resolver)) }
 
     val project: StateFlow<Project> get() = history.project
     val timelineMedia: TimelineMedia = MediaBridge()
@@ -165,12 +165,12 @@ class EditorViewModel(
     private fun startSession(p: Project) {
         crash.markSessionOpen(projectId)
         crash.track(p)
-        val profile = PerformanceProfile.resolve(app, settings.values.value.performanceMode)
-        val engine = PreviewEngine(app, viewModelScope, p, profile)
+        val profile = PerformanceProfile.resolve(appCtx, settings.values.value.performanceMode)
+        val engine = PreviewEngine(appCtx, viewModelScope, p, profile)
         saved.get<Long>(KEY_POSITION)?.let { engine.seekTo(it) }
         _preview.value = engine
-        thumbs = ThumbnailProvider(app, resolver)
-        waves = WaveformExtractor(app, resolver)
+        thumbs = ThumbnailProvider(appCtx, resolver)
+        waves = WaveformExtractor(appCtx, resolver)
         val saver = Autosaver(viewModelScope, repo, history.project, onResult = ::onSaveResult)
         saver.markSaved(p)
         saver.start()
@@ -188,7 +188,7 @@ class EditorViewModel(
             history.stackVersion.collect { _ui.update { it.copy(canUndo = history.canUndo, canRedo = history.canRedo) } }
         }
         viewModelScope.launch {
-            settings.values.collect { v -> engine.setPerformance(PerformanceProfile.resolve(app, v.performanceMode)) }
+            settings.values.collect { v -> engine.setPerformance(PerformanceProfile.resolve(appCtx, v.performanceMode)) }
         }
         // Keep the playhead in saved state for process death.
         viewModelScope.launch {
@@ -360,6 +360,52 @@ class EditorViewModel(
 
     fun run(command: app.dinduy.frame.model.Command) { history.execute(command) }
 
+    // ------------------------------------------------------------------ proxy (Media3 Transformer)
+
+    private val proxyStore by lazy { app.dinduy.frame.engine.ProxyStore(appCtx, projectId) }
+
+    /** Membuat proxy ringan di latar belakang supaya preview video besar tetap mulus. Gagal = tetap pakai video asli. */
+    private fun scheduleProxy(uri: String, file: java.io.File, info: app.dinduy.frame.engine.MediaInfo) {
+        viewModelScope.launch {
+            toast(UiR.string.proxy_creating)
+            proxyStore.generate(uri, file, info.width, info.height, info.durationUs)
+        }
+    }
+
+    // ------------------------------------------------------------------ AI offline (ONNX Runtime)
+
+    private val ai by lazy { app.dinduy.frame.engine.AiCutout(appCtx) }
+
+    /** Menghapus latar gambar dengan model ONNX lokal. [onNeedModel] dipanggil bila model belum ada (UI membuka pemilih file). */
+    fun cutoutBackground(layerId: String, onNeedModel: () -> Unit) {
+        val layer = current.findLayer(layerId) ?: return
+        val content = layer.content as? LayerContent.Image ?: return
+        viewModelScope.launch {
+            if (!withContext(Dispatchers.IO) { ai.hasModel() }) { onNeedModel(); return@launch }
+            toast(UiR.string.ai_cutout_busy)
+            val newUri = withContext(Dispatchers.Default + SafeHandler) {
+                try { ai.cutoutToProject(content.uri, resolver, mediaStore.mediaDir(projectId)) } catch (t: Throwable) {
+                    FrameLog.e("ai", "cutout failed", t)
+                    null
+                }
+            }
+            if (newUri == null) { toast(UiR.string.ai_cutout_fail); return@launch }
+            editLayers("ai_cutout", setOf(layerId)) { l, _ ->
+                val c = l.content
+                if (c is LayerContent.Image) l.copy(content = c.copy(uri = newUri)) else l
+            }
+            toast(UiR.string.ai_cutout_done)
+            flushNow()
+        }
+    }
+
+    fun importAiModel(uri: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { ai.importModel(uri) }
+            toast(if (ok) UiR.string.ai_cutout_done else UiR.string.ai_cutout_fail)
+        }
+    }
+
     // ------------------------------------------------------------------ importing
 
     fun importMedia(uris: List<Uri>) {
@@ -390,6 +436,7 @@ class EditorViewModel(
                         cmds += Commands.AddLayer(layer)
                         history.execute(Commands.Batch("import", cmds))
                         newIds += layer.id
+                        if (info.kind == MediaKind.VIDEO && maxOf(info.width, info.height) > 1280) scheduleProxy(imported.uri, imported.file, info)
                         if (firstNew == null) firstNew = layer.id
                         cursor = layer.endUs
                     }
@@ -501,7 +548,7 @@ class EditorViewModel(
     fun groupSelection() {
         val ids = _ui.value.selection
         if (ids.isEmpty()) return
-        val (proj, gid) = ProjectOps.groupLayers(current, ids, app.getString(UiR.string.layer_group_default))
+        val (proj, gid) = ProjectOps.groupLayers(current, ids, appCtx.getString(UiR.string.layer_group_default))
         if (gid == null) { toast(UiR.string.msg_cannot_group); return }
         history.execute(Commands.Replace(proj, "group"))
         _ui.update { it.copy(selection = setOf(gid)) }
@@ -745,7 +792,7 @@ class EditorViewModel(
 
     fun startVoiceOver() {
         if (voice?.isRecording == true) return
-        val v = VoiceRecorder(app, projectId)
+        val v = VoiceRecorder(appCtx, projectId)
         if (!v.start()) { toast(UiR.string.error_mic_unavailable); return }
         voice = v
         voiceStartUs = positionUs()
@@ -766,7 +813,7 @@ class EditorViewModel(
         viewModelScope.launch {
             val probed = withContext(Dispatchers.IO) { probe.probe(Uri.fromFile(file)) }
             if (probed is ProbeResult.Ok) {
-                val layer = LayerFactory.audio(ref, probed.info.durationUs, app.getString(UiR.string.layer_voice_over), AudioRole.VOICE_OVER, voiceStartUs, current.topTrack + 1)
+                val layer = LayerFactory.audio(ref, probed.info.durationUs, appCtx.getString(UiR.string.layer_voice_over), AudioRole.VOICE_OVER, voiceStartUs, current.topTrack + 1)
                 history.execute(Commands.AddLayer(layer))
                 _ui.update { it.copy(selection = setOf(layer.id)) }
             } else toast(UiR.string.error_voice_empty)
@@ -864,7 +911,7 @@ class EditorViewModel(
     fun startExport(s: ExportSettings) {
         viewModelScope.launch {
             autosaver?.flush()
-            if (!ExportCoordinator.submit(app, current, s)) toast(UiR.string.msg_export_already_running)
+            if (!ExportCoordinator.submit(appCtx, current, s)) toast(UiR.string.msg_export_already_running)
         }
     }
 

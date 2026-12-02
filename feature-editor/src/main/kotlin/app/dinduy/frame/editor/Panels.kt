@@ -103,7 +103,7 @@ private fun localOf(vm: EditorViewModel, layer: Layer, pos: TimeUs): TimeUs = (p
 @Composable
 fun PanelHost(
     vm: EditorViewModel, ui: EditorUiState, project: Project, settings: SettingsValues, modifier: Modifier,
-    onPickMedia: () -> Unit, onPickAudio: () -> Unit, onPickAny: () -> Unit, onAddText: () -> Unit, onRecordVoice: () -> Unit,
+    onPickMedia: () -> Unit, onPickAudio: () -> Unit, onPickAny: () -> Unit, onAddText: () -> Unit, onRecordVoice: () -> Unit, onImportModel: () -> Unit = {},
 ) {
     val engine by vm.preview.collectAsStateWithLifecycle()
     val pvState = engine?.state?.collectAsState()
@@ -119,6 +119,7 @@ fun PanelHost(
         Panel.ADD -> UiR.string.panel_add; Panel.LAYERS -> UiR.string.panel_layers; Panel.TRANSFORM -> UiR.string.panel_transform
         Panel.STYLE -> UiR.string.panel_style; Panel.TEXT -> UiR.string.panel_text; Panel.AUDIO -> UiR.string.panel_audio
         Panel.SPEED -> UiR.string.panel_speed; Panel.MOTION -> UiR.string.panel_animate; Panel.KEYFRAME -> UiR.string.panel_keyframe; Panel.CURVE -> UiR.string.panel_curve; Panel.EFFECTS -> UiR.string.panel_effects
+        Panel.FILTERS -> UiR.string.panel_filters; Panel.TRANSITIONS -> UiR.string.panel_transitions
         Panel.PROJECT -> UiR.string.panel_project; Panel.EXPORT -> UiR.string.panel_export; Panel.COLOR -> UiR.string.panel_color; Panel.NONE -> UiR.string.panel_add
     }
     BottomPanel(stringResource(title), vm::closePanel, modifier) {
@@ -133,7 +134,9 @@ fun PanelHost(
             Panel.MOTION -> if (primary != null) MotionPanel(vm, ui, primary, pos, settings)
             Panel.KEYFRAME -> if (primary != null) KeyframePanel(vm, ui, primary, pos)
             Panel.CURVE -> if (primary != null) CurvePanel(vm, primary, pos)
-            Panel.EFFECTS -> if (primary != null) EffectsPanel(vm, primary, pos)
+            Panel.EFFECTS -> if (primary != null) EffectsPanel(vm, primary, pos, onImportModel)
+            Panel.FILTERS -> if (primary != null) FiltersPanel(vm, primary)
+            Panel.TRANSITIONS -> if (primary != null) TransitionsPanel(vm, primary)
             Panel.PROJECT -> ProjectPanel(vm, project, settings)
             Panel.EXPORT -> ExportPanel(vm, ui, project)
             Panel.COLOR -> ColorPickerPanel(vm, ui, project, primary, pos)
@@ -424,7 +427,7 @@ private fun SpeedPanel(vm: EditorViewModel, layer: Layer) {
 // ------------------------------------------------------------------------------------------------ effects
 
 @Composable
-private fun EffectsPanel(vm: EditorViewModel, layer: Layer, pos: TimeUs) {
+private fun EffectsPanel(vm: EditorViewModel, layer: Layer, pos: TimeUs, onImportModel: () -> Unit) {
     val local = localOf(vm, layer, pos)
     val key = vm.forceKey
     PanelBody {
@@ -433,7 +436,7 @@ private fun EffectsPanel(vm: EditorViewModel, layer: Layer, pos: TimeUs) {
             EqualRow { for (m in row) ToggleChip(stringResource(blendLabel(m)), layer.blendMode == m, { vm.editLayers("blend") { l, _ -> l.copy(blendMode = m) } }, Modifier.weight(1f)) }
         }
         SectionTitle(stringResource(UiR.string.section_effects))
-        for (e in layer.effects) {
+        for (e in layer.effects.filter { !it.kind.isFilter }) {
             val v = e.amount.valueAt(local, FloatSpace)
             val range = effectRange(e.kind)
             Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -445,9 +448,10 @@ private fun EffectsPanel(vm: EditorViewModel, layer: Layer, pos: TimeUs) {
                 ExpressiveIconButton(Icons.Rounded.Delete, stringResource(UiR.string.action_remove_effect), { vm.editLayers("remove_effect") { l, _ -> l.copy(effects = l.effects.filter { x -> x.id != e.id }) } })
             }
         }
-        ChipRow(EffectKind.entries.filter { it != EffectKind.OPACITY_BOOST } + EffectKind.OPACITY_BOOST, { false }, { stringResource(effectLabel(it)) }, { k ->
+        ChipRow(EffectKind.entries.filter { !it.isFilter && it != EffectKind.OPACITY_BOOST } + EffectKind.OPACITY_BOOST, { false }, { stringResource(effectLabel(it)) }, { k ->
             vm.editLayers("add_effect") { l, _ -> l.copy(effects = l.effects + EffectInstance(k, constant(effectDefault(k)))) }
         })
+        AiSection(vm, layer, onImportModel)
     }
 }
 
